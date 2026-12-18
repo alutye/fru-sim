@@ -1,7 +1,7 @@
 import {marking,orbVisible,wingIndex} from './practice.js?v=14';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
         coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=14';
-import {jobArt} from './pins.js?v=19';
+import {jobArt} from './pins.js?v=21';
 const sprites=new Map();
 let partyJobs=[];
 export function setJobIcons(ids){
@@ -494,13 +494,13 @@ function paintActor(p,id,self,liquid,miss,protectedNow){
  if(!partyJobs[id]){glow('#000716',2.25);circle([0,0],r+.55,'#020b17');unglow()}
  const gold=miss?'#ff886e':'#ffda84';
  if(self){
-   glow(gold,3.9);circle([0,0],r*.94,gold);unglow();
-   poly([[0,-8.4],[-3.35,-13.3],[3.35,-13.3]],gold,'#2b2108',.33);
+   glow(gold,1.65);
+   poly([[0,-8.4],[-3.35,-13.3],[3.35,-13.3]],gold,'#2b2108',.33);unglow();
  }
  const code=partyJobs[id],img=code&&jobArt(code).image;
  if(img?.getContext||img?.complete&&img.naturalWidth){
    const side=2.32*r;
-   if(self)glow(gold,2.1);
+   glow(self?gold:'#020618',self?1.75:1.4);
    g.drawImage(img,-side/2,-side/2,side,side);
    unglow();
    if(partyJobs.indexOf(code)!==partyJobs.lastIndexOf(code)){

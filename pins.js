@@ -5,7 +5,7 @@ import {jobList} from './jobs.js?v=19';
 const pins=new Map();
 const size=160;
 const classic=[170,167,266,265];
-const dawntrail=[218,230,386,372];
+const dawntrail=[225,230,379,372];
 const stormblood=[161,159,268,267];
 const framing={
  pct:dawntrail,vpr:dawntrail,rpr:[175,173,251,250],sge:[178,175,251,250],
@@ -17,10 +17,40 @@ function surface(n){
  canvas.width=canvas.height=n;
  return canvas;
 }
+// Use the photographed metal as a translucent sprite. Its warm tone separates
+// it from all three enamel colors, even in the reflection at the top left.
+function isolateEmblem(ctx,code){
+ const darkBlue=code==='war'||code==='pld'||code==='drk';
+ const pixels=ctx.getImageData(0,0,size,size),rgba=pixels.data;
+ const coverage=new Float32Array(size*size);
+ for(let p=0;p<coverage.length;p++){
+   const i=p*4,r=rgba[i],g=rgba[i+1],b=rgba[i+2];
+   const chroma=r-b,warmth=g-b-.32*chroma;
+   const a=darkBlue?Math.min(1,(chroma-4)/15,(g-24)/18):
+     Math.min(1,(chroma-12)/20,(warmth-1)/11,(r-g+7)/10,(g-40)/23);
+   coverage[p]=Math.max(0,a)*rgba[i+3]/255;
+ }
+ for(let y=1;y<size-1;y++)for(let x=1;x<size-1;x++){
+   const p=y*size+x,i=4*p;
+   if(!rgba[i+3])continue;
+   const adjacent=coverage[p-1]+coverage[p+1]+coverage[p-size]+coverage[p+size];
+   // Retain small specular highlights inside the metal; suppress JPEG specks.
+   const alpha=adjacent>3.4?1:adjacent<.55?0:Math.min(1,coverage[p]*1.35);
+   rgba[i+3]=Math.round(255*alpha);
+   if(alpha){
+     // Lift the shadows of the brass so thin strokes stay readable on the floor.
+     const light=Math.max(0,Math.min(1,(rgba[i+1]-55)/177));
+     rgba[i]=Math.min(255,195+light*97);
+     rgba[i+1]=141+light*105;
+     rgba[i+2]=66+light*131;
+   }
+ }
+ ctx.putImageData(pixels,0,0);
+}
 function framePin(code,image,fallback=false){
  const canvas=surface(size),ctx=canvas.getContext('2d');
  const [x,y,w,h]=fallback?[13,13,50,50]:framing[code]||classic;
- const scale=136/Math.max(w,h),width=w*scale,height=h*scale;
+ const scale=146/Math.max(w,h),width=w*scale,height=h*scale;
  const left=(size-width)/2,top=(size-height)/2;
  ctx.imageSmoothingEnabled=true;
  ctx.imageSmoothingQuality='high';
@@ -28,6 +58,7 @@ function framePin(code,image,fallback=false){
  ctx.roundRect(left,top,width,height,Math.min(width,height)*.17);
  ctx.clip();
  ctx.drawImage(image,x,y,w,h,left,top,width,height);
+ isolateEmblem(ctx,code);
  return canvas;
 }
 export function jobArt(code){
