@@ -439,14 +439,21 @@ nav {gap:clamp(6px,1.4vw,22px)}
 nav button[data-mode="p5"]{gap:6px}
 nav button[data-mode="p5"] .longTitle{margin-left:-4px}
 #chapter{border:1px solid #456075;border-radius:6px;background:#102136;color:#afe9e4;font:inherit;font-size:.8rem;max-width:7em;padding:4px;cursor:pointer}
-#chapter[hidden],#useLB[hidden]{display:none}
+#chapter[hidden],#limit[hidden],#limitInfo[hidden]{display:none}
 .final .entry {gap:9px;padding-right:6px;font-size:.86rem}
 .final .entry span:nth-child(2){overflow:hidden;text-overflow:ellipsis}
 .final .timeline .card-title{gap:6px}
 .final .member .status{font-size:.8rem;gap:2px;color:#c6d5ec}
-#limit:not([hidden]){position:absolute;bottom:3%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:#09101af2;border:1px solid #997e54;border-radius:10px;padding:9px 13px;white-space:nowrap;font-size:.9rem;color:#f8db9a}
-#limit[data-ready=true]{border-color:#69fff2;box-shadow:0 0 18px #7fecea4d}
-#limit[data-ready=true] button{background:var(--mint);color:#051e2c}
+#limit:not([hidden]){position:absolute;bottom:1%;left:1%;display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:.9rem;color:#f8db9a;z-index:1}
+#useLB,#limitInfo{background:#091526f2;border:1px solid #997e54;border-radius:9px}
+#useLB{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;min-height:40px;color:#ffe1ab;font:700 14px Arial,sans-serif;font-variant-numeric:tabular-nums}
+#useLB img{border-radius:5px}
+#useLB kbd{min-width:18px;height:20px;padding:0 4px;font-size:12px}
+#useLB:disabled{opacity:1;color:#a8b7c9;border-color:#60718b}
+#useLB:disabled img{filter:saturate(.65);opacity:.84}
+#limitInfo{padding:8px 11px;font-size:.84rem}
+#limit[data-ready=true] #useLB{background:var(--mint);border-color:#b6fff6;box-shadow:0 0 15px #70ffdf99;color:#051e2c}
+#limit[data-ready=true] #limitInfo{border-color:#69fff2}
 .limitTrack{position:relative;height:6px;border-radius:3px;background:#3b4353;margin-top:7px;min-width:132px}
 .limitTrack div{position:absolute;inset:0 calc(100% - var(--hi)) 0 var(--lo);background:#45baae}
 .limitTrack b{position:absolute;top:-3px;height:12px;width:3px;background:#fff;box-shadow:0 0 7px #fff;left:var(--now)}
@@ -456,7 +463,7 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
 }
 @media(min-width:761px) and (max-width:1000px){nav i,.brand .emblem{display:none}nav button{font-size:.85rem}}
 @media(max-width:970px) and (min-width:761px){.final .timeline h2{font-size:.82rem}.final .entry{font-size:.8rem}.final .entry small{display:none}}
-@media(max-width:500px){nav i{display:none}nav button{font-size:.84rem;padding-inline:3px}.final .entry{font-size:.88rem}#limit:not([hidden]){padding:5px 8px;font-size:.8rem;bottom:0}}
+@media(max-width:500px){nav i{display:none}nav button{font-size:.84rem;padding-inline:3px}.final .entry{font-size:.88rem}#limitInfo{padding:6px;font-size:.75rem}}
 @media(max-width:355px){nav button{font-size:.77rem}.final .timeline .card-title i{display:none}}
 @media(orientation:landscape) and (max-height:570px) and (max-width:730px){.tools #help{display:none}nav button{font-size:.75rem}}
 
@@ -481,9 +488,9 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
 #padStatus{color:var(--mint)}
 .hints:has(#padStatus:not([hidden]))>span:not(#padStatus){display:none}
 .hints{gap:14px;font-size:.81rem}
-.board:has(#shield:not([hidden]),#limit:not([hidden])) .cameraTools{bottom:auto;top:1%}
-.board:has(#shield:not([hidden]),#limit:not([hidden])) #mini{top:40px}
-.board:has(#shield:not([hidden]),#limit:not([hidden])) #damage{top:43px}
+.board:has(#shield:not([hidden]),#limitInfo:not([hidden])) .cameraTools{bottom:auto;top:1%}
+.board:has(#shield:not([hidden]),#limitInfo:not([hidden])) #mini{top:40px}
+.board:has(#shield:not([hidden]),#limitInfo:not([hidden])) #damage{top:43px}
 #exaDir:not([hidden]){pointer-events:none;position:absolute;display:flex;top:1%;left:50%;transform:translateX(-50%);align-items:center;gap:11px;background:#080d20ee;border:1px solid #ced9fe50;box-shadow:0 2px 10px #03091970;border-radius:9px;padding:4px 10px;width:max-content;white-space:nowrap;font-size:13px;line-height:1.15;font-weight:700;letter-spacing:0;color:#f5f6ff}
 #exaDir b{font-size:12px}
 #exaDir span{display:flex;align-items:center;gap:2px}
@@ -494,7 +501,7 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
 #sprint:not([hidden]),#akhCast:not([hidden]){position:absolute;border:1px solid #fcda9c85;z-index:1;border-radius:8px;padding:7px 10px;background:#0b1529e8;color:#ffe6ab;white-space:nowrap;font-size:13px}
 #sprint[hidden]{display:none}
 #sprint{right:1%;top:1%}#sprint:disabled{opacity:.78}
-#akhCast:not([hidden]){left:1%;bottom:1%;color:#ffe69a;pointer-events:none}
+#akhCast:not([hidden]){left:calc(1% + 120px);bottom:1%;color:#ffe69a;pointer-events:none}
 #exaDir:not([hidden]){top:0;padding:1px 8px}
 .board:has(#sprint:not([hidden])) #damage{top:44px;right:1%}
 @container(max-width:600px){
@@ -514,7 +521,16 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
 }
 @media(max-width:1160px){.hints>.zoomInfo{display:none}}
 #autoRunState:not([hidden]){position:absolute;bottom:1.3%;left:1%;pointer-events:none;font-size:12px;color:var(--mint);padding:4px 9px;border:1px solid #65e2cf66;background:#061826ec;border-radius:7px}
-.board:has(#akhCast:not([hidden])) #autoRunState{bottom:42px}
+.board:has(#limit:not([hidden]),#shield:not([hidden])) #autoRunState{bottom:60px}
+@container(max-width:520px){
+ #useLB{font-size:12px;min-height:34px;gap:4px;padding:3px 6px 3px 3px}
+ #useLB img{height:26px;width:26px}
+ #limit:not([hidden]){gap:5px}
+ #limitInfo{font-size:12px;padding:5px 7px}
+ .limitTrack{min-width:106px}
+ #akhCast:not([hidden]){left:1%;bottom:44px}
+ .board:has(#akhCast:not([hidden])) #autoRunState{bottom:76px}
+}
 #sprint:not([hidden]),#protect:not([hidden]){display:inline-flex;align-items:center;gap:7px;padding:3px 9px 3px 4px}
 #sprint img,#protectIcon{border-radius:5px;flex:none}
 #sprint:disabled img,#protect:disabled img{filter:saturate(.55)}
@@ -529,6 +545,5 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
  #protect,#returnClock{font-size:11px}
  #returnClock{gap:2px;padding:0}
  #returnSec{font-size:16px}
- #akhCast:not([hidden]){bottom:38px}
- .board:has(#akhCast:not([hidden])) #autoRunState{bottom:67px}
+ #useLB kbd{display:none}
 }

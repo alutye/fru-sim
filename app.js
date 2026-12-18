@@ -178,17 +178,28 @@ function lbWho(){
  return demo?-1:s.lb.ids.find(i=>humans.includes(i))??-1;
 }
 function limitMeter(){
- const q=elapsed/s.sec,ready=state==='run'&&lbUsed<0&&lbOpen(s,q);
- const owner=lbWho(),used=lbUsed>=0;
- const text=s.lb.job+'LB3 ・ '+(used?roles[lbUsed]+' 発動済み':(owner<0?'NPC':roles[owner])+(ready?' 発動！':' 待機'));
+ const panel=$('#limit'),button=$('#useLB'),info=$('#limitInfo');
+ const active=s.lb&&state!=='done'&&state!=='fail';
+ if(!active){
+   info.hidden=true;button.disabled=true;
+   button.title='LB3 [F]　パンドラの櫃でタンク、パラダイスロストで近接が発動';
+   panel.dataset.ready=false;
+   return;
+ }
+ const q=elapsed/s.sec,owner=lbWho(),used=lbUsed>=0;
+ const open=state==='run'&&!used&&lbOpen(s,q);
+ const canUse=open&&owner===me;
+ const who=owner<0?'NPC':roles[owner];
+ const status=used?roles[lbUsed]+' 発動済み':who+(open?' 発動！':q>s.lb.max?' 受付終了':' 待機');
+ const text=s.lb.job+'LB3 ・ '+status;
  if($('#limitName').textContent!==text)$('#limitName').textContent=text;
- const panel=$('#limit');
  panel.style.setProperty('--lo',(s.lb.min*100)+'%');
  panel.style.setProperty('--hi',(s.lb.max*100)+'%');
  panel.style.setProperty('--now',(q*100)+'%');
- panel.dataset.ready=ready;
- $('#useLB').hidden=owner!==me||used;
- $('#useLB').disabled=!ready;
+ if(panel.dataset.ready!==String(canUse))panel.dataset.ready=canUse;
+ if(button.disabled===canUse)button.disabled=!canUse;
+ const title=canUse?s.lb.job+'LB3を発動 [F]':text;
+ if(button.title!==title)button.title=title;
 }
 function issueLB(i){
  if(!s.lb||lbUsed>=0||state!=='run'||i!==lbWho())return;
@@ -375,7 +386,9 @@ function update(){
  $('h1 span').textContent=s.p5?'P5':'P4';
  document.body.classList.toggle('final',!!s.p5);
  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
- $('#limit').hidden=!s.lb||state==='done'||state==='fail';
+ $('#limit').hidden=!s.p5;
+ $('#limitInfo').hidden=!s.lb||state==='done'||state==='fail';
+ if(!s.lb)limitMeter();
  if(net?.host)lastSend=0;
  const miss=state==='fail',done=state==='done',playing=state==='run',paused=state==='pause';
  const labels={ready:'待機中',run:demo?'お手本':rate?'練習中':'手動練習',pause:'一時停止',fail:'ミス',done:'完了'};
@@ -452,7 +465,7 @@ function fail(reason){
 function judge(){
  if(state!=='run')return;
  if(s.lb&&lbUsed<0&&lbWho()>=0){
-   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に F キーで発動します。'});return;
+   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に左下のLB3ボタンか F キーで発動します。'});return;
  }
  snapshotFacing();
  if(demo&&s.skill){guard=true;guardUntil=immunityAfterReturn(2)}
@@ -792,7 +805,7 @@ $('#help').onclick=()=>{
  <p>光塵の剣の移動速度は毎秒6m。等速・倍速練習では Shift かスプリントボタンで各周1回、10秒間1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。基準点の距離（中心から7m）・組み合わせ（32通り）・時刻は攻略情報と練習用の推定値です。</p>
  <p><strong>パラダイスリゲインド</strong>　第1塔を6時に見ます。光先は右待機、闇先は左待機。ヒラは1塔目、D1・D2は待機側の逆、D3・D4は待機側の塔へ。扇はMTからSTへ交代。扇担当以外の最遠に光、最近に闇の線が付きます。</p>
  <p><strong>星霊の剣</strong>　左下と右下の直線頭割りはタンク、近接、遠隔、ヒーラーの順で先頭に。残留範囲を避け、先頭で受けた人だけが次から反対の列へ移ります。</p>
- <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接がゲージの点灯中に F キーかボタンで発動。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後にSpaceで判定します。</p>
+ <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。左下のLB3ボタンが光ったら、クリックか F キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後にSpaceで判定します。</p>
  <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
 <meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
-<link rel="stylesheet" href="./style.css?v=31">
+<link rel="stylesheet" href="./style.css?v=32">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -67,7 +67,13 @@
    <div id="exaDir" aria-label="発光した組の進行方向" hidden></div>
    <button id="damage" hidden title="被弾記録を確認">ダメ低</button>
    <div id="notice" role="status"></div>
-   <div id="limit" hidden><div><span id="limitName"></span><div class="limitTrack"><div></div><b></b></div></div><button class="fine" id="useLB">LB3 [ F ]</button></div>
+   <div id="limit" hidden>
+    <button class="fine" type="button" id="useLB" disabled aria-label="リミットブレイク LB3 [F]" aria-keyshortcuts="F">
+     <img src="./status/limit-break.png" width="32" height="32" alt="" draggable="false">
+     <span>LB3 <kbd>F</kbd></span>
+    </button>
+    <div id="limitInfo" hidden><span id="limitName" role="status"></span><div class="limitTrack"><div></div><b></b></div></div>
+   </div>
    <div id="shield" hidden>
     <span id="returnClock" role="timer"><img src="./status/rewind.png" alt="" width="22" height="21"><span id="returnLabel">リターン</span> <b id="returnSec"></b> 秒</span>
     <button id="protect" class="fine"><img id="protectIcon" src="./status/arms-length.png" width="30" height="30" alt="" draggable="false"><span id="protectLabel"></span></button>
@@ -104,5 +110,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=31"></script>
+<script type="module" src="./app.js?v=32"></script>
 </body></html>
