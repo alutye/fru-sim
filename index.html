@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
-<meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を俯瞰図で練習できます。">
-<link rel="stylesheet" href="./style.css?v=25">
+<meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
+<link rel="stylesheet" href="./style.css?v=30">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -51,8 +51,18 @@
    <img id="floor-art" src="./eden-p4.webp" width="1440" height="1440" fetchpriority="high" alt="" hidden>
    <img id="floor-p5" src="./eden-p5.webp" width="1440" height="1440" alt="" hidden>
    <canvas id="floor" aria-hidden="true"></canvas>
-   <canvas id="game" tabindex="0" aria-label="上が北の練習盤面。練習開始後、WASD、矢印キー、クリックまたはタップで移動"></canvas>
+   <canvas id="game" tabindex="0" aria-label="練習盤面。左クリック・左スティック・WASDで移動、右ドラッグ・右スティックで回転、Cで北に戻す"></canvas>
+   <div class="cameraTools" role="group" aria-label="視点の操作">
+    <button id="turnLeft" title="左を向く（Q）" aria-label="左を向く">↶</button>
+    <button id="zoomFar" title="ズームアウト" aria-label="ズームアウト">−</button>
+    <button id="resetCam" title="全体・北向きに戻す（C）" aria-label="北向きに戻す"><i data-icon="north"></i></button>
+    <button id="zoomNear" title="ズームイン" aria-label="ズームイン">＋</button>
+    <button id="turnRight" title="右を向く（E）" aria-label="右を向く">↷</button>
+   </div>
+   <button id="sprint" type="button" hidden>スプリント [Shift]</button>
+   <div id="akhCast" hidden></div>
    <div id="mini"></div>
+   <div id="exaDir" aria-label="発光した組の進行方向" hidden></div>
    <button id="damage" hidden title="被弾記録を確認">ダメ低</button>
    <div id="notice" role="status"></div>
    <div id="limit" hidden><div><span id="limitName"></span><div class="limitTrack"><div></div><b></b></div></div><button class="fine" id="useLB">LB3 [ F ]</button></div>
@@ -63,8 +73,10 @@
    <div id="float" hidden></div>
   </div>
   <div class="hints">
-   <span><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>移動</span>
-   <span><i data-icon="mouse"></i>クリック移動</span>
+   <span class="kbMove"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>移動</span>
+   <span id="padStatus" hidden></span>
+   <span class="rotateInfo"><i data-icon="mouse"></i>右ドラッグで回転</span>
+   <span class="rotateInfo zoomInfo">ホイールでズーム</span>
    <span><kbd>Space</kbd><span id="spaceLabel">開始 / 停止</span></span>
   </div>
  </section>
@@ -90,5 +102,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=26"></script>
+<script type="module" src="./app.js?v=30"></script>
 </body></html>

@@ -1,4 +1,4 @@
-import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=26';
+import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=30';
 import {bindTimers} from './effects.js?v=14';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
@@ -22,7 +22,7 @@ export const waymarks={
 export const kinds=['赤ブリザガ','赤ブリザガ','赤エアロガ','赤エアロガ','青エラプション','青ウォタガ','青ホーリー','青ブリザガ'];
 export const priorities=[2,0,1,4,5,6,7,3];
 export const shapes=['リボン','四角','砂時計'];
-export const defaults={cardinal:'any',blade:'any',firstTower:'any',wing:'any',secondTower:'any',line:'any',shape:'any',adjust:'any',safe:'any',effect:'any',purple:'any',number:'any',waveX:'any',waveY:'any',spawn:'any',tank:'0'};
+export const defaults={cardinal:'any',source:'any',blade:'any',firstTower:'any',wing:'any',secondTower:'any',line:'any',shape:'any',adjust:'any',safe:'any',effect:'any',purple:'any',number:'any',waveX:'any',waveY:'any',spawn:'any',tank:'0'};
 // Six etched circles on the supplied 1440px floor: centres 396px from the middle,
 // radii 432px. Their positions rotate around the centre of the arena.
 const metre=arenaRadius/20;

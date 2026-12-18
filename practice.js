@@ -1,4 +1,4 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=26';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=30';
 
 // Use the same four assignments for the badges, movement and white circles.
 // A retry resets pickups but preserves the original draw.

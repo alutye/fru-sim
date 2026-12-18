@@ -1,7 +1,8 @@
-import {finalFloor,finalHazards} from './p5-draw.js?v=26';
-import {marking,orbVisible,wingIndex} from './practice.js?v=26';
+import {turn} from './camera.js?v=30';
+import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=30';
+import {marking,orbVisible,wingIndex} from './practice.js?v=30';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=26';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=30';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -14,7 +15,8 @@ export function setJobIcons(ids){
 const floorArt=document.getElementById('floor-art'),lastArt=document.getElementById('floor-p5');
 const TAU=Math.PI*2,rad=(r,a)=>[Math.cos(a)*r,Math.sin(a)*r];
 const paper=document.getElementById('floor'),space=document.getElementById('space'),game=document.getElementById('game');
-let g,scale=1;
+let g,scale=1,yaw=0,smallParty=false,liveCanvas=null,lastFloor='';
+const colors=['#ff7a83','#ff8386','#ffcf61','#f6d06a','#78bcff','#71bdff','#ce98fc','#cb99ff'];
 let seed=215;
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
 function stroke(c,w){g.strokeStyle=c;g.lineWidth=w;g.stroke()}
@@ -31,7 +33,10 @@ function poly(points,f,s,w=.3,closed=true){
 const line=(a,b,s,w)=>poly([a,b],null,s,w,false);
 function gradient(x,y,r,...stops){const gr=g.createRadialGradient(x,y,0,x,y,r);stops.forEach(([a,c])=>gr.addColorStop(a,c));return gr}
 function text(str,[x,y],size,c,font='bold',face='Arial, sans-serif'){
- g.textAlign='center';g.textBaseline='middle';g.font=font+' '+size+'px '+face;g.fillStyle=c;g.fillText(str,x,y+size*.046)
+ const adjust=yaw&&g===liveCanvas;
+ if(adjust){g.save();g.translate(x,y);g.rotate(yaw);x=y=0}
+ g.textAlign='center';g.textBaseline='middle';g.font=font+' '+size+'px '+face;g.fillStyle=c;g.fillText(str,x,y+size*.046);
+ if(adjust)g.restore();
 }
 function star(x,y,r,color){
  const points=Array.from({length:8},(_,i)=>{let [dx,dy]=rad(i%2?r*.19:r,TAU*i/8);return [x+dx,y+dy]});
@@ -116,7 +121,7 @@ function floor(){
   poly([[0,-102.3],[-1.2,-100.5],[0,-99],[1.2,-100.5]],'#9ae4ef');
   g.restore()
  }
- const colors=['#ff7a83','#ff8386','#ffcf61','#f6d06a','#78bcff','#71bdff','#ce98fc','#cb99ff'];
+
  for(let i=0;i<waymarkOrder.length;i++){
   const label=waymarkOrder[i], [x,y]=waymarks[label], color=colors[i];
   g.save();g.translate(x,y);glow(color,3.5);
@@ -126,12 +131,17 @@ function floor(){
    poly([[0,-8.2],[8.2,0],[0,8.2],[-8.2,0]],'#0c1526ea',color,.55);
   }
   unglow();circle(o,8,gradient(0,0,8,[0,color+'50'],[1,color+'00']));
-  text(label,o,7.35,color);g.restore()
+  g.restore()
  }
  if(!finalPhase){
  g.save();g.translate(...fragment);glow('#a9f6ff',4);
  poly([[-3.7,-1],[0,-7],[3.7,-1],[0,6]],'#5eaeec','#cdffff',.45);
  poly([[0,-7],[-1,0],[3.7,-1]],'#e1ffff');poly([[-3.7,-1],[-1,0],[0,6]],'#b5e4f7');unglow();g.restore();
+ }
+}
+function fieldLabels(){
+ for(const [i,name] of [...waymarkOrder].entries()){
+   g.save();g.translate(...waymarks[name]);text(name,[0,0],7.35,colors[i]);g.restore();
  }
  text('N',[0,-111.4],5.1,'#f4d898','bold','Georgia,serif');
 }
@@ -147,17 +157,13 @@ function repaintField(){
  }
 }
 export function resize(){
- backdrop();sprites.clear();
+ backdrop();sprites.clear();lastFloor='';
  scale=Math.max(1,Math.ceil(game.clientWidth*Math.min(2.5,Math.max(1.5,devicePixelRatio||1)))/232);
  for(const el of [paper,game]){
   el.width=el.height=Math.round(232*scale);g=el.getContext('2d',{willReadFrequently:true});g.setTransform(scale,0,0,scale,el.width/2,el.height/2);g.lineJoin='round';g.lineCap='round';
  }
  repaintField();
  for(const art of [floorArt,lastArt])if(!art.complete)art.addEventListener('load',repaintField,{once:true});
-}
-export function fromPointer(e){
- const b=game.getBoundingClientRect();
- return [(e.clientX-b.left)/b.width*232-116,(e.clientY-b.top)/b.height*232-116]
 }
 function ring(p,r,c,alpha='1e'){
  circle(p,r,c+alpha,c+'b5',.5);circle(p,r-.9,null,c+'53',.26)
@@ -517,7 +523,11 @@ function actor(p,id,self,miss,protectedNow){
    g=scene;sprites.set(key,tmp)
  }
  const image=sprites.get(key),w=image.width/scale;
- g.drawImage(image,p[0]-w/2,p[1]-w/2,w,w);
+ g.save();g.translate(...p);g.rotate(yaw);
+ if(smallParty&&!self){g.scale(.67,.67);g.globalAlpha=.68}
+ if(smallParty&&self){g.scale(.83,.83);circle([0,0],.85,'#ffe79e')}
+ g.drawImage(image,-w/2,-w/2,w,w);
+ g.restore();
 }
 function paintActor(p,id,self,miss,protectedNow){
  const r=self?6.95:6.15;
@@ -568,15 +578,15 @@ function stackedLabels(s,poses,me){
 }
 function attackBadge([x,top],number,mine){
  const edge=mine?'#fff0bb':'#f9c8a1';
- g.save();g.translate(x,top);g.scale(mine?1:.82,mine?1:.82);
+ g.save();g.translate(x,top);g.rotate(yaw);g.scale(mine?1:.82,mine?1:.82);
  glow('#040512',1.6);
  poly([[-4.6,-5],[4.6,-5],[4.6,2.1],[0,5.3],[-4.6,2.1]],mine?'#96410d':'#733340',edge,.62);
- unglow();text(number,[0,-.48],6.5,'#ffffff');
+ unglow();g.rotate(-yaw);text(number,[0,-.48],6.5,'#ffffff');
  g.restore();
 }
 function tetherBadge([x,y],self){
  const r=self?9.4:7.4;
- g.save();g.translate(x,y);
+ g.save();g.translate(x,y);g.rotate(yaw);
  glow('#ffb53a',1.2);circle([0,0],r,null,'#ffdf87',.72);unglow();
  // The link at the feet distinguishes a tether from the player's own ring.
  g.translate(0,r);
@@ -604,10 +614,36 @@ function flightTrace(path,point,t){
    }
  }
 }
+const signals=document.getElementById('exaDir');
+let lastSignal='';
+function updateSignals({s,q,camera,preparing}){
+ const active=preparing?[]:incoming(s,q);
+ if(!active.length){
+   if(lastSignal){signals.hidden=true;lastSignal=''}
+   return;
+ }
+ const tags=active.map(b=>exaHeading(b,camera?.yaw||0,false));
+ const signature=tags.map(t=>[t.pair,t.light,t.from,t.angle.toFixed(3)].join('/')).join('|');
+ if(lastSignal===signature)return;
+ lastSignal=signature;
+ const title='<b>'+(tags[0].pair+1)+'組目・内</b>';
+ signals.innerHTML=title+tags.map(t=>'<span class="'+(t.light?'light':'dark')+'">'+(t.light?'光':'闇')+' '+t.from+'から'+
+   '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate('+t.angle+'rad)"><path d="M2 10h12V5l9 7-9 7v-5H2z" fill="currentColor"/></svg></span>').join('');
+ signals.hidden=false;
+}
 export function render(v){
+ updateSignals(v);
  const {s,data,me,poses,idx,time,miss,show,dest,inside,guard}=v;
  if(finalPhase!==!!s.p5){finalPhase=!!s.p5;repaintField()}
+ liveCanvas=g;
+ yaw=v.camera?.yaw||0;smallParty=!!s.lines&&!v.preparing;
+ const z=v.camera?.zoom||1,[cx,cy]=v.camera?.center||[0,0];
+ const transform='rotate('+(-yaw)+'rad) scale('+z+') translate('+(-cx*100/232)+'%,'+(-cy*100/232)+'%)';
+ if(paper.style&&lastFloor!==transform){lastFloor=transform;paper.style.transform=transform}
+ g.setTransform(scale,0,0,scale,game.width/2,game.height/2);
  g.clearRect(-117,-117,234,234);
+ g.rotate(-yaw);g.scale(z,z);g.translate(-cx,-cy);
+ fieldLabels();
  if(v.preparing){
    // Hide all tethers, status icons and hints until the assignment is revealed.
    for(let i=0;i<8;i++)if(i!==me)actor(poses[i],i,false);
@@ -633,10 +669,10 @@ export function render(v){
  const stacked=stackedLabels(s,poses,me);
  for(let i=0;i<8;i++)if(i!==me&&!stacked?.includes(i))actor(poses[i],i,false);
  actor(poses[me],me,true,miss,guard);
- if(s.strips&&v.target&&aim&&dist(poses[me],aim)>8){
+ if(s.strips&&v.target&&aim&&dist(poses[me],aim)>s.radius){
    // Keep the safe-spot cue readable when the NPC group reaches it first.
-   circle(aim,8.5,null,'#032632',1.2);
-   circle(aim,8.5,null,'#84fff3',.65);
+   circle(aim,s.radius-1.25,null,'#032632',1.2);
+   circle(aim,s.radius-1.25,null,'#84fff3',.65);
    circle(aim,1.85,'#98fff3','#08272c',.48);
  }
  if(s.id==='chain')for(const i of data.l.lines)tetherBadge(poses[i],i===me);
@@ -648,13 +684,13 @@ export function render(v){
    for(const i of ids){
      const n=marks.slots.indexOf(i);
      if(n<0||marks.taken.has(i))continue;
-     const [x,y]=poses[i],top=Math.max(-110,y-14);
+     const [x,y]=turn(...poses[i],-yaw),top=Math.max(-110,y-14);
      const candidates=[0,-10,10,-20,20,-30,30].map(dx=>[x+dx,top]);
-     const spot=candidates.find(p=>Math.abs(p[0])<=110&&placed.every(q=>dist(p,q)>=9.7)&&dist(p,poses[me])>=12)
+     const spot=candidates.find(p=>Math.abs(p[0])<=110&&placed.every(q=>dist(p,q)>=9.7)&&dist(p,turn(...poses[me],-yaw))>=12)
        ??candidates.find(p=>Math.abs(p[0])<=110&&placed.every(q=>dist(p,q)>=9.7))
        ??candidates[0];
      placed.push(spot);
-     attackBadge(spot,n+1,i===me);
+     attackBadge(turn(...spot,yaw),n+1,i===me);
    }
  }
 }

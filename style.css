@@ -466,3 +466,50 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
 .final #stepCount{font-size:.78rem;letter-spacing:0}
 .final #chapter{width:6em;min-width:0;font-size:.8rem}
 @media(max-width:1110px){.final .timeline .card-title{gap:5px;padding-inline:8px}}
+
+/* Camera controls sit outside the transformed arena layers. */
+.board{overflow:clip;contain:paint;overflow-anchor:none;container-type:inline-size}
+.cameraTools{display:flex;position:absolute;align-items:center;padding:3px;border-radius:10px;gap:1px;background:#071528ed;border:1px solid #a9c5ef42;box-shadow:0 4px 12px #03091947;z-index:1;user-select:none;bottom:1%}
+.cameraTools{right:1%}
+.cameraTools button{height:30px;border-radius:7px;font:700 14px/1 Arial,sans-serif;min-width:31px;color:#c5d6ed}
+.cameraTools button:hover{background:#32485d;color:white}
+.cameraTools button{font-size:19px}
+.cameraTools button i svg{width:19px;height:19px;color:var(--gold)}
+#game{touch-action:none}
+#floor{transform-origin:50% 50%}
+#padStatus[hidden]{display:none}
+#padStatus{color:var(--mint)}
+.hints:has(#padStatus:not([hidden]))>span:not(#padStatus){display:none}
+.hints{gap:14px;font-size:.81rem}
+.board:has(#shield:not([hidden]),#limit:not([hidden])) .cameraTools{bottom:auto;top:1%}
+.board:has(#shield:not([hidden]),#limit:not([hidden])) #mini{top:40px}
+.board:has(#shield:not([hidden]),#limit:not([hidden])) #damage{top:43px}
+#exaDir:not([hidden]){pointer-events:none;position:absolute;display:flex;top:1%;left:50%;transform:translateX(-50%);align-items:center;gap:11px;background:#080d20ee;border:1px solid #ced9fe50;box-shadow:0 2px 10px #03091970;border-radius:9px;padding:4px 10px;width:max-content;white-space:nowrap;font-size:13px;line-height:1.15;font-weight:700;letter-spacing:0;color:#f5f6ff}
+#exaDir b{font-size:12px}
+#exaDir span{display:flex;align-items:center;gap:2px}
+#exaDir .light{color:#ffdb87}
+#exaDir .dark{color:#dfaaff}
+#exaDir svg{filter:drop-shadow(0 0 3px currentColor)}
+
+#sprint:not([hidden]),#akhCast:not([hidden]){position:absolute;border:1px solid #fcda9c85;z-index:1;border-radius:8px;padding:7px 10px;background:#0b1529e8;color:#ffe6ab;white-space:nowrap;font-size:13px}
+#sprint[hidden]{display:none}
+#sprint{right:1%;top:1%}#sprint:disabled{opacity:.78}
+#akhCast:not([hidden]){left:1%;bottom:1%;color:#ffe69a;pointer-events:none}
+#exaDir:not([hidden]){top:0;padding:1px 8px}
+.board:has(#sprint:not([hidden])) #damage{top:44px;right:1%}
+@container(max-width:600px){
+ .cameraTools button{min-width:25px;height:25px}
+ #sprint:not([hidden]),#akhCast:not([hidden]){padding:4px;font-size:11px}
+ #akhCast:not([hidden]){bottom:1%}
+ #exaDir:not([hidden]){font-size:11px;padding:2px 5px;gap:5px;top:0}
+ #exaDir b{font-size:10px}
+ #exaDir svg{width:16px;height:16px}
+}
+@container(max-width:470px){
+ #sprint{top:31px}
+ #exaDir b{display:none}
+ .board:has(#sprint:not([hidden])) #damage{top:64px}
+ #mini{font-size:.74rem}
+ .board:has(#exaDir:not([hidden])) #mini .status{display:none}
+}
+@media(max-width:1160px){.hints>.zoomInfo{display:none}}

@@ -1,4 +1,4 @@
-import {cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=26';
+import {bladeClock,bandsAt,stackRadius,cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=30';
 const pi=Math.PI,o=[0,0],gold='#ffdb86',purple='#c89aff';
 export function finalFloor({g,rad,gradient,circle,line,star,poly}){
  // Original radial design. Field coordinates and waymarks are shared with P4.
@@ -26,7 +26,24 @@ export function finalFloor({g,rad,gradient,circle,line,star,poly}){
  }
 }
 export function omenActive(s,b,q){
- return s.tick===2*b.pair && s.sec*(1-q)<=warningSeconds+1e-8 && q<1;
+ const dt=b.at-bladeClock(s,q);
+ return dt>1e-8&&dt<=warningSeconds+1e-8;
+}
+export function warnings(s,q){
+ return s.lines?.filter(line=>omenActive(s,line,q)).flatMap(line=>bandsAt(line,0))||[];
+}
+// Each heading is computed from the same signed normal used in the hit
+// test. The label points back to the source, the arrow follows propagation.
+export function exaHeading(b,yaw=0,follow=false){
+ const [x,y]=b.n;
+ const angle=Math.atan2(y,x)-yaw;
+ const from=(Math.round(angle*4/pi)+12)%8;
+ const names=follow?['右','右手前','手前','左手前','左','左奥','奥','右奥']:['右','右下','下','左下','左','左上','上','右上'];
+ return {from:names[from],angle,light:b.light,pair:b.pair};
+}
+export function incoming(s,q){
+ if(!s.strips||s.tick>5)return [];
+ return s.strips.filter(b=>b.inward&&b.pair===Math.floor(s.tick/2)&&(b.age>0||omenActive(s,b,q)||q===1));
 }
 export function finalHazards({s,q,poses,show},tools){
  const {g,circle,poly,text,line,glow,unglow,waterStack,rad}=tools;
@@ -40,7 +57,8 @@ export function finalHazards({s,q,poses,show},tools){
    g.save();g.rotate(Math.atan2(y,x));g.translate(b.d,0);
    if(kind==='origin'){
      line([0,-101],[0,101],'#20133395',1.6);
-     line([0,-101],[0,101],color+'de',.75);
+     line([-.38,-101],[-.38,101],color,.79);
+     line([.38,-101],[.38,101],light?purple:gold,.79);
      line([0,-101],[0,101],hot+'ee',.22);
      g.restore();return;
    }
@@ -50,27 +68,42 @@ export function finalHazards({s,q,poses,show},tools){
      for(const d of [-1,0,1])line([w*d,-102],[w*d,102],hot,1.15);
      g.restore();return;
    }
-   const warn=kind==='omen';
+   const warn=kind==='omen',future=warn&&b.pair*2>s.tick;
    const fill=g.createLinearGradient(-w,0,w,0);
    for(const [k,c] of [[0,edge],[.16,color],[.5,hot],[.84,color],[1,edge]]){
-     fill.addColorStop(k,c+(warn?(k===.5?'33':'88'):(q>.84?'56':'29')));
+     fill.addColorStop(k,c+(future?'19':warn?(k===.5?'27':'73'):(q>.84?'54':'25')));
    }
-   poly([[-w,-102],[w,-102],[w,102],[-w,102]],fill,warn?hot:color+'d2',warn?.62:.45);
-   for(const d of [-1,1])line([d*(w-.8),-102],[d*(w-.8),102],color+'be',.34);
+   poly([[-w,-102],[w,-102],[w,102],[-w,102]],fill,future?color+'60':warn?hot:color+'cc',warn?.58:.38);
+   if(!future)for(const d of [-1,1])line([d*(w-.8),-102],[d*(w-.8),102],color+'be',.34);
+   if(!warn&&Math.abs(b.d)<100+w){
+     // Repeat the arrow after the initial warning, including in manual mode.
+     const step=elapsed*1.55%1;
+     const tip=2.8+step*5.2;
+     g.save();g.globalAlpha=b.age<2?.9:.48;
+     for(let y=-88;y<=88;y+=22){
+       g.save();g.translate(tip,y);
+       const shaft=[[0,0],[-5.1,-4.3],[-5.1,-1.85],[-10,-1.85],[-10,1.85],[-5.1,1.85],[-5.1,4.3]];
+       poly(shaft,shade,shade,1.45);
+       poly(shaft,edge,hot,.7);
+       poly([[-3.8,-2.3],[-1.2,0],[-3.8,2.3]],null,hot,.85,false);
+       g.restore();
+     }
+     g.restore();
+   }
    if(warn){
-     const age=warningSeconds-(1-q)*s.sec;
+     const age=warningSeconds+bladeClock(s,q)-b.at;
      // The head moves only forward. The trail dissolves before the next pass.
      const cycle=(age*1.6)%1;
-     const a=.25+.75*Math.sin(cycle*pi);
-     const tip=-2.2+cycle*11;
-     for(let y=-96;y<=96;y+=12){
+     const a=.52+.48*Math.sin(cycle*pi);
+     const tip=-5+cycle*10;
+     for(let y=-90;y<=90;y+=18){
        g.save();g.translate(tip,y);
        const bevel=[[0,0],[-5.3,-4.9],[-3.15,-.88],[-3.15,.88],[-5.3,4.9]];
-       g.globalAlpha=a*.55;
+       g.globalAlpha=a*(future?.29:.55);
        poly([[-1,0],[-7,-3.6],[-10,0],[-7,3.6]],color);
        poly([[-4.2,0],[-8,-3.7],[-6.9,0],[-8,3.7]],hot,edge,.22);
-       g.globalAlpha=.58+.42*a;
-       poly(bevel,shade,shade,1.1);
+       g.globalAlpha=(.58+.42*a)*(future?.61:1);
+       poly(bevel,shade,shade,1.8);
        poly(bevel,hot,color,.55);
        poly([[-4.7,-4.2],[0,0],[-4.7,4.2]],null,'#ffffff',.66,false);
        poly([[-3.35,0],[-4.8,-.95],[-6.1,0],[-4.8,.95]],'#fff');
@@ -81,10 +114,23 @@ export function finalHazards({s,q,poses,show},tools){
  }
  g.save();circle(o,99.5);g.clip();
  if(s.lines){
-   for(const b of s.lines)if(2*b.pair>s.tick||2*b.pair===s.tick&&!omenActive(s,b,q)&&q<1)band(b,'origin');
+   for(const b of s.lines)if(bladeClock(s,q)<b.at-1e-8)band(b,'origin');
+   const alerts=warnings(s,q);
+   for(const b of alerts)if(b.pair*2>s.tick)band(b,'omen');
    for(const b of s.strips)if(2*b.pair<s.tick||q===1)band(b,'next');
    if(elapsed<.32)for(const b of s.previous)band(b,'flash');
-   for(const b of s.strips)if(omenActive(s,b,q))band(b,'omen');
+   for(const b of alerts)if(b.pair*2===s.tick)band(b,'omen');
+   if(show&&s.tick<7){
+     const [x,y]=s.base;
+     circle(s.base,1.85,'#0c1725','#fdf1b2',.48);
+     line([x-3,y],[x+3,y],'#fdf1b2',.32);line([x,y-3],[x,y+3],'#fdf1b2',.32);
+   }
+   if(s.tick>=5){
+     line(o,rad(93,s.angle+pi/2),'#fff3cebd',.52);
+     const p=rad(34,s.angle+pi/2);
+     g.save();g.translate(...p);g.rotate(s.angle);
+     poly([[-4,-2],[4,-2],[0,5]],'#ffd99c','#382841',.7);g.restore();
+   }
  }
  if(s.kind==='tower'){
    for(const t of s.towers){
@@ -140,5 +186,8 @@ export function finalHazards({s,q,poses,show},tools){
  glow('#e1c997',1.5);
  poly([[8.4,0],[-3.3,-4.5],[-.7,0],[-3.3,4.5]],'#f5dfa7');
  unglow();g.restore();
- if(s.kind==='stack')for(const p of s.bases)waterStack(p,(1-q)*s.sec);
+ if(s.kind==='stack')for(const p of s.bases){
+   circle(p,stackRadius,'#ffce7329','#ffe18d',.53);
+   waterStack(p,(1-q)*s.sec);
+ }
 }

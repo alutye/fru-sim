@@ -10,15 +10,96 @@ const names=['MT','ST','H1','H2','D1','D2','D3','D4'];
 const roll=(v,set)=>v==null||v==='any'?set[Math.floor(Math.random()*set.length)]:Number(v);
 export function rollFinal(opts){
  return Array.from({length:3},()=>({
-   cardinal:roll(opts.cardinal,[0,1,2,3]),first:roll(opts.blade,[-1,1]),
+   cardinal:roll(opts.cardinal,[0,1,2,3]),source:roll(opts.source,[0,1,2,3]),first:roll(opts.blade,[-1,1]),
    tower:roll(opts.firstTower,[0,1,2]),wing:roll(opts.wing,[1,-1]),second:roll(opts.secondTower,[1,-1])
  }));
 }
-// The Thaliak P5 timeline records Blade at 00:11, pairs at 00:22,
-// 00:26 and 00:30, and Akh Morn at 00:38. NAUR places two pulses
-// between pair starts. Timestamps here are relative to Blade's raidwide.
-export const bladeTimes=[11,13,15,17,19,21,23,25,27];
-export const warningSeconds=2;
+// Distances are in arena units (5 units per metre), times from the six lines.
+// Both halves start against the seam. Advancing by the full width leaves
+// neither a gap nor an overlap. The eighth pulse precedes the stack snapshot.
+export const bladeTimes=[11.1,13.1,15.1,17.1,19.1,21.1,23.1,25.1,27];
+export const warningSeconds=7,bladeWidth=25,bladeSpeed=30,stackRadius=20;
+export const bladeClock=(s,q)=>s.at-s.sec*(1-q);
+export function bandsAt(line,age){
+  return [1,-1].map(sign=>({
+    ...line,age,inward:sign===1,light:sign===1?line.light:!line.light,
+    n:line.n.map(v=>-v*sign),d:-line.d*sign+(age+.5)*bladeWidth,h:bladeWidth/2
+  })).filter(b=>Math.abs(b.d)<100+b.h);
+}
+export function buildBlades({cardinal,first,source=0}){
+ const ref=turn([0,35],cardinal*PI/2);
+ const relative=(x,y)=>turn([x,first*y],source*PI/2);
+ const world=(x,y)=>relative(x,y).map((v,k)=>v+ref[k]);
+ // 'source' is independent of the cardinal base. The second axis of
+ // every pair sits one eighth-turn from the first one.
+ const lines=Array.from({length:6},(_,index)=>{
+   const pair=Math.floor(index/2),a=(source*2-first*index)*PI/4;
+   const n=[Math.cos(a),Math.sin(a)],d=50+ref[0]*n[0]+ref[1]*n[1];
+   return {index,pair,n,d,light:index%2===1,at:bladeTimes[2*pair]};
+ });
+ const wait=world(-8,9),a=world(15,6.2),b=world(6.2,-15),c=world(-15,-6.2);
+ const mt=world(-5,-12);
+ const angle=Math.atan2(-mt[0],mt[1]);
+ const direction=first>0?'反時計回り':'時計回り',edge=first>0?'右':'左';
+ const start=['東','南','西','北'][source];
+ const notes=[
+   mark[cardinal]+'側の基準点へ。'+start+'から始まる2本の反対側で待ちます。',
+   'まだ動かず、1組目の2発目が消えるのを待ちます。',
+   '今、1組目の交点へ。交点を正面に見て'+edge+'半分に入ります。',
+   '2組目に向き直り、基準点の手前で2発目を待ちます。',
+   '今、'+direction+'に90°。2組目の交点の'+edge+'半分へ。',
+   '3組目を正面に見て、基準点の手前で2発目を待ちます。',
+   '今、3組目の交点へ。ボスの正面を確認します。',
+   '最後の帯を見送りながら、自分の頭割り側に寄ります。'
+ ];
+ const routes=[wait,wait,a,a,b,b,c,c];
+ const bases=[turn([-16,25],angle),turn([16,25],angle)];
+ const steps=[];
+ for(const [tick,at] of bladeTimes.entries()){
+   const stack=tick===8;
+   const strips=stack?[]:lines.flatMap(line=>{
+     const age=tick-2*line.pair;
+     if(age<0)return [];
+     return bandsAt(line,age);
+   });
+   const aim=group(i=>{
+     if(stack)return bases[i%2];
+     if(tick===4&&i===0)return mt;
+     if(tick===7)return c.map((v,k)=>v+.38*(bases[i%2][k]-v));
+     return routes[tick];
+   });
+   const pos=group(i=>{
+     if(i===0&&tick===4)return mt;
+     const r=stack?3.25:3.75,phi=stack?Math.floor(i/2)*PI/2:i*PI/4;
+     return [aim[i][0]+r*Math.cos(phi),aim[i][1]+r*Math.sin(phi)];
+   });
+   const previous=steps.at(-1)?.strips||[];
+   const info={kind:stack?'stack':'blade',base:ref,nominal:angle,angle:tick<5?cardinal*PI/2:angle,lines,at,strips,previous,tick,first,source,aim,bases,radius:stack?11:5.9};
+   const guide=i=>stack?'ボスを見て'+(i%2?'右のST':'左のMT')+'組で4人頭割り。':
+     tick===4&&i===0?'2組目の交点の中央へ。詠唱開始時にボスの向きを固定します。':notes[tick];
+   const badge=i=>stack?(i%2?'右・ST組':'左・MT組'):mark[cardinal]+'基準・'+direction;
+   steps.push({...info,sec:at-(bladeTimes[tick-1]||0),pos,guide,badge});
+ }
+ return steps;
+}
+// Snapshot the actual main tank's facing once as the stack cast starts.
+// A timeline jump uses the demonstrated heading until a new snapshot exists.
+export function faceParty(list,round,heading){
+ const wave=list.filter(s=>s.round===round&&s.lines);
+ if(!wave.length)return;
+ const angle=Number.isFinite(heading)?heading:wave[5].nominal;
+ const bases=[turn([-16,25],angle),turn([16,25],angle)];
+ for(const s of wave.slice(5)){
+   s.angle=angle;s.bases=bases;
+   if(s.tick<7)continue;
+   const stack=s.tick===8;
+   s.aim=group(i=>stack?bases[i%2]:wave[6].aim[i].map((v,k)=>v+.38*(bases[i%2][k]-v)));
+   s.pos=group(i=>{
+     const r=stack?3.25:3.75,phi=stack?Math.floor(i/2)*PI/2:i*PI/4;
+     return [s.aim[i][0]+r*Math.cos(phi),s.aim[i][1]+r*Math.sin(phi)];
+   });
+ }
+}
 export const towerSize=16,lineWidth=13,burstSize=17;
 export const lineSide=(i,n)=>rank[i]<n?-side(i):side(i);
 export const inLane=([x,y],k)=>y+k*x>0&&Math.abs(y-k*x)*Math.SQRT1_2<=lineWidth;
@@ -41,8 +122,8 @@ function formation(s,p,i,party){
  if(s.kind==='stack'){
    const x=turn(p,-s.angle)[0];
    if(side(i)*x<=2)return 'ボス基準で左右の組が逆です';
-   if(party.some((pt,j)=>i!==j&&side(j)===side(i)&&distance(pt,p)>24))return '4人の頭割りから離れています';
-   if(party.some((pt,j)=>side(j)!==side(i)&&distance(pt,p)<25))return '反対組の頭割りに近すぎます';
+   if(party.some((pt,j)=>i!==j&&side(j)===side(i)&&distance(pt,p)>stackRadius))return '4人の頭割りから離れています';
+   if(party.some((pt,j)=>side(j)!==side(i)&&distance(pt,p)<=stackRadius))return '反対組の頭割りに近すぎます';
  }
  if(s.kind==='tower'){
    const soaking=distance(p,s.active.p)<=towerSize;
@@ -66,7 +147,7 @@ function formation(s,p,i,party){
 }
 export function finalHits(s,p,i,party){
  const hits=[];
- for(const b of s.strips||[])if(inStrip(p,b))hits.push('光塵の剣・'+(b.pair+1)+'組目'+(b.light?'（光）':'（闇）'));
+ for(const b of s.strips||[])if(inStrip(p,b))hits.push('光塵の剣・'+(b.pair+1)+'組目'+(b.age+1)+'発目（'+(b.light?'光':'闇')+'・'+(b.inward?'内':'外')+'）');
  if(s.kind==='dodge'&&(inLane(p,-1)||inLane(p,1)))hits.push('星霊の剣・残留範囲');
  if(s.kind==='tower'&&s.tank!=null){
    if(i!==s.tank&&inCleave(p,s,party))hits.push('片翼の扇');
@@ -87,45 +168,10 @@ export function buildFinal(patterns){
  }
  let loop=0;
  for(;loop<3;loop++){
-   const {cardinal,first,tower,wing,second}=patterns[loop],angle=cardinal*PI/2;
-   const field=(x,y)=>turn([first*x,y],angle);
-   const orientation=first===1?'右':'左';
-   // Two origins per pair, 135° apart. Pairs start at two-pulse intervals.
-   // Mirror and rotate the entire pattern, including the safe reference route.
-   const axes=[[[4,-36],[1,-12]],[[2,-2],[7,-60]],[[0,-36],[5,-60]]];
-   const lines=axes.flatMap((set,pair)=>set.map(([a,d],i)=>({
-     pair,n:field(Math.cos(a*PI/4),Math.sin(a*PI/4)),d,h:10,light:!!i
-   })));
-   // Stay near the hitbox. Move off the second pulse of each pair,
-   // including during the next pair's omen. No grace period after impact.
-   const route=[[-5,47],[-5,47],[6,20],[13,39],[-13,29],[5,21],[-5,47],[0,43]];
-   const prompts=['王冠の形を探し、'+mark[cardinal]+'側へ。先に光るのは'+orientation+'側。',
-     '次が1組目の2発目。交差が光ったらすぐ斜めに入ります。',
-     '今、1組目の交差跡へ。次の矢印が出ている間に移動。',
-     '外周側へ下がり、次の交差が光るのを待ちます。',
-     '今、2組目の交差跡へ。次の矢印が出ている間に移動。',
-     '最初に光った'+orientation+'へ寄り、3組目の交差を待ちます。',
-     '今、3組目の交差跡へ。まだ頭割りに分かれず待機。',
-     '最後の帯を見送り、ボスを見て左右に分かれる準備。'];
-   const labels=['光塵の剣','エクサ ① 待機','エクサ ① 移動','エクサ ② 待機','エクサ ② 移動','エクサ ③ 待機','エクサ ③ 移動','最後の帯を回避'];
-   const stack=group(i=>turn([side(i)*(35+(i<4?-6:6)),35+(rank[i]%2?6:-6)],angle));
-   const bases=[turn([-35,35],angle),turn([35,35],angle)];
-   for(let tick=0;tick<=8;tick++){
-     const strips=lines.filter(b=>tick>=2*b.pair&&tick<2*b.pair+8).map(b=>({...b,d:b.d+24*(tick-2*b.pair)}));
-     const sec=bladeTimes[tick]-(bladeTimes[tick-1]||0);
-     const previous=tick?list.at(-1).strips:[];
-     const info={kind:'blade',angle,lines,strips,previous,tick,first};
-     if(tick===8){
-       add('アク・モーン '+(loop+1),sec,stack,i=>'ボスを見て'+(i%2?'右のST':'左のMT')+'組で4人頭割り。最後の帯に注意。',
-         i=>i%2?'右・ST組':'左・MT組',{...info,kind:'stack',bases});
-     }else{
-       const [x,y]=route[tick];
-       const anchors=group(i=>tick===7?turn([side(i)*12,y],angle):field(x,y));
-       const pos=group(i=>turn([3.5*Math.cos(i*PI/4),3.5*Math.sin(i*PI/4)],angle).map((v,j)=>v+anchors[i][j]));
-       add(tick?labels[tick]:labels[0]+' '+(loop+1),sec,pos,
-         i=>prompts[tick]+(i===0&&tick===4?' 内側で待機。':''),
-         ()=>mark[cardinal]+'側・'+orientation+'先',{...info,aim:anchors});
-     }
+   const {tower,wing,second}=patterns[loop];
+   const labels=['光塵の剣 '+(loop+1),'エクサ ① 待機','エクサ ① 移動','エクサ ② 待機','エクサ ② 移動','エクサ ③ 待機','エクサ ③ 移動','最後の帯を回避','アク・モーン '+(loop+1)];
+   for(const {sec,pos,guide,badge,...info} of buildBlades(patterns[loop])){
+     add(labels[info.tick],sec,pos,guide,badge,info);
    }
    if(loop===2)break;
    const rot=2*PI*tower/3,relative=p=>turn(p,rot);
