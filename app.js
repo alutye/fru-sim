@@ -1,12 +1,12 @@
-import {lbOpen} from './p5.js?v=25';
+import {lbOpen} from './p5.js?v=26';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=25';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=26';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,fromPointer,setJobIcons} from './draw.js?v=25';
+import {resize,render,fromPointer,setJobIcons} from './draw.js?v=26';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=19';
-import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=25';
-import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=25';
+import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=26';
+import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=26';
 const $=s=>document.querySelector(s);
 const icons={
  sword:'<path d="m6 18 4-4m-7 2 5 5m-1-9 5 5m-3-3 8-10 5-2-2 6-9 8M3 21l2-2"/>',
@@ -422,7 +422,7 @@ function judge(){
  botStart=walk?walk.poses.slice():isWalkStep(s)?lastPoses.slice():prev.pos.slice();
  walk=isWalkStep(s)?walk||beginWalk():null;
  elapsed=0;beat=0;guard=!!s.back&&protectedNow;tock=-1;
- if(!walk||!isWalkStep(prev))dest=null;
+ if(!(prev.strips&&s.strips)&&(!walk||!isWalkStep(prev)))dest=null;
  flight=null;if(!s.back)guardUntil=0;
  live=lastPos;
  if(s.initial)live=[...s.initial[me]];
@@ -471,6 +471,11 @@ function movement(dt){
  }
 }
 function tween(start,end,t,i){
+ if(s.strips&&s.tick>0){
+   // Start on the flash, with the same speed cap as player movement.
+   const budget=Math.max(0,t*s.sec-.07);
+   return approach(start,end,moveSpeed*budget);
+ }
  let f=Math.min(1,Math.max(0,(t-.105-(i%3)*.018)/.59));
  if(s.id==='chain')f=Math.min(1,Math.max(0,(t-.23)/.49));
  return mix(start,end,f*f*(3-2*f))
@@ -641,12 +646,12 @@ $('#help').onclick=()=>{
  <p>再生速度を「手動」にすると制限時間がなくなり、Space で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
  <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋R では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
  <h3>P5　最終フェーズ</h3>
- <p>ぬけまる式の配置を基にした位置取り練習です。タイムライン上部から周回とギミックを選べます。床は練習用の図です。攻撃範囲・判定間隔・LBの受付時間は目安です。ボスの向きは光塵の剣では開始マーカー側、星霊の剣では南に固定し、挑発と軽減は自動で処理します。</p>
- <p><strong>光塵の剣</strong>　6本の線から2本ずつ帯が走ります。矢印が進行方向です。交差跡に入って3組避けたらボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4で頭割り。</p>
+ <p>ぬけまる式の配置を基にした位置取り練習です。タイムライン上部から周回とギミックを選べます。攻撃範囲・判定間隔・LBの受付時間は目安です。ボスの向きは光塵の剣では開始マーカー側、星霊の剣では南に固定し、挑発と軽減は自動で処理します。</p>
+ <p><strong>光塵の剣</strong>　光塵の剣の全体攻撃を起点に、約11秒後から4秒おきに2本ずつ発動。白く光る矢印は各組の初回発動前の約2秒だけ出ます。各組の2発目が光ったらすぐ交差跡へ。次の予兆中に移動します。3組避けたらボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4で頭割り。</p>
  <p><strong>パラダイスリゲインド</strong>　第1塔を6時に見ます。光先は右待機、闇先は左待機。ヒラは1塔目、D1・D2は待機側の逆、D3・D4は待機側の塔へ。扇はMTからSTへ交代。扇担当以外の最遠に光、最近に闇の線が付きます。</p>
  <p><strong>星霊の剣</strong>　左下と右下の直線頭割りはタンク、近接、遠隔、ヒーラーの順で先頭に。残留範囲を避け、先頭で受けた人だけが次から反対の列へ移ります。</p>
  <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接がゲージの点灯中に F キーかボタンで発動。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後にSpaceで判定します。</p>
- <p>参考　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a></p>
+ <p>参考　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
  <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
@@ -756,7 +761,7 @@ function moveGuests(dt){
 function nextActors(prev,group){
  for(const a of guests.values()){
    if(prev.id==='place')a.back=[...a.p];
-   if(!walk||!isWalkStep(prev))a.dest=null;
+   if(!(prev.strips&&s.strips)&&(!walk||!isWalkStep(prev)))a.dest=null;
    if(s.initial)a.p=[...s.initial[a.role]];
    if(s.knock?.includes(a.role))a.p=aeroLanding(prev,a.role,a.p,group);
    if(s.back){

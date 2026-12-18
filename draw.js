@@ -1,7 +1,7 @@
-import {finalFloor,finalHazards} from './p5-draw.js?v=25';
-import {marking,orbVisible,wingIndex} from './practice.js?v=25';
+import {finalFloor,finalHazards} from './p5-draw.js?v=26';
+import {marking,orbVisible,wingIndex} from './practice.js?v=26';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=25';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=26';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -11,7 +11,7 @@ export function setJobIcons(ids){
  sprites.clear();
  for(const code of new Set(ids))jobArt(code).ready.then(()=>sprites.clear());
 }
-const floorArt=document.getElementById('floor-art');
+const floorArt=document.getElementById('floor-art'),lastArt=document.getElementById('floor-p5');
 const TAU=Math.PI*2,rad=(r,a)=>[Math.cos(a)*r,Math.sin(a)*r];
 const paper=document.getElementById('floor'),space=document.getElementById('space'),game=document.getElementById('game');
 let g,scale=1;
@@ -87,16 +87,16 @@ function floor(){
  g.save();
  circle(o,arenaRadius,'#121834');
  g.clip();
- if(finalPhase)finalFloor(finalTools());
- else if(floorArt.complete && floorArt.naturalWidth>0){
+ const art=finalPhase?lastArt:floorArt;
+ if(art.complete&&art.naturalWidth>0){
    g.imageSmoothingEnabled=true;
    g.imageSmoothingQuality='high';
-   g.drawImage(floorArt,-arenaRadius,-arenaRadius,2*arenaRadius,2*arenaRadius);
- }
+   g.drawImage(art,-arenaRadius,-arenaRadius,2*arenaRadius,2*arenaRadius);
+ }else if(finalPhase)finalFloor(finalTools());
  g.restore();
  // Layered brass and cyan bezel.
- glow('#58e7fa',3.5);circle(o,98.8,null,'#8af3ffba',.62);unglow();
- circle(o,100,null,'#44899b',1.25);
+ glow(finalPhase?'#ffc871':'#58e7fa',3.5);circle(o,98.8,null,finalPhase?'#efc68680':'#8af3ffba',.62);unglow();
+ circle(o,100,null,finalPhase?'#efc98f':'#44899b',finalPhase?.72:1.25);
  circle(o,101.6,null,'#9acbdf7d',.37);
  circle(o,104.7,null,'#ccb57f8f',.28);
  circle(o,106,null,'#aeeeff33',.22);
@@ -153,7 +153,7 @@ export function resize(){
   el.width=el.height=Math.round(232*scale);g=el.getContext('2d',{willReadFrequently:true});g.setTransform(scale,0,0,scale,el.width/2,el.height/2);g.lineJoin='round';g.lineCap='round';
  }
  repaintField();
- if(!floorArt.complete)floorArt.addEventListener('load',repaintField,{once:true});
+ for(const art of [floorArt,lastArt])if(!art.complete)art.addEventListener('load',repaintField,{once:true});
 }
 export function fromPointer(e){
  const b=game.getBoundingClientRect();
@@ -633,6 +633,12 @@ export function render(v){
  const stacked=stackedLabels(s,poses,me);
  for(let i=0;i<8;i++)if(i!==me&&!stacked?.includes(i))actor(poses[i],i,false);
  actor(poses[me],me,true,miss,guard);
+ if(s.strips&&v.target&&aim&&dist(poses[me],aim)>8){
+   // Keep the safe-spot cue readable when the NPC group reaches it first.
+   circle(aim,8.5,null,'#032632',1.2);
+   circle(aim,8.5,null,'#84fff3',.65);
+   circle(aim,1.85,'#98fff3','#08272c',.48);
+ }
  if(s.id==='chain')for(const i of data.l.lines)tetherBadge(poses[i],i===me);
  if(marks&&marking(s.id)){
    // Give the player's marker first choice. Offset the other numbers when

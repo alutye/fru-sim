@@ -1,4 +1,4 @@
-import {cleave,tether,towerSize,lineWidth,burstSize} from './p5.js?v=25';
+import {cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=26';
 const pi=Math.PI,o=[0,0],gold='#ffdb86',purple='#c89aff';
 export function finalFloor({g,rad,gradient,circle,line,star,poly}){
  // Original radial design. Field coordinates and waymarks are shared with P4.
@@ -25,28 +25,66 @@ export function finalFloor({g,rad,gradient,circle,line,star,poly}){
    star(x,y,.31+(i%4)*.18,'#b5eeff85');
  }
 }
+export function omenActive(s,b,q){
+ return s.tick===2*b.pair && s.sec*(1-q)<=warningSeconds+1e-8 && q<1;
+}
 export function finalHazards({s,q,poses,show},tools){
  const {g,circle,poly,text,line,glow,unglow,waterStack,rad}=tools;
+ const elapsed=q*s.sec;
  const pulse=.5+.5*Math.sin(q*pi*6);
- function band(b,ghost=false){
-   const [x,y]=b.n,color=b.light?gold:purple;
+ // All distances below follow the same perpendicular axis as the hit test.
+ function band(b,kind){
+   const [x,y]=b.n,light=b.light,color=light?'#ffcc74':'#bd8aff',hot=light?'#fff8d1':'#f4deff';
+   const edge=light?'#ec7923':'#9948ed',shade=light?'#763c10':'#3a185d';
+   const w=b.h;
    g.save();g.rotate(Math.atan2(y,x));g.translate(b.d,0);
-   if(ghost){
-     line([0,-101],[0,101],color+'a0',.62);
+   if(kind==='origin'){
+     line([0,-101],[0,101],'#20133395',1.6);
+     line([0,-101],[0,101],color+'de',.75);
+     line([0,-101],[0,101],hot+'ee',.22);
      g.restore();return;
    }
-   poly([[-b.h,-102],[b.h,-102],[b.h,102],[-b.h,102]],color+(q>.84?'73':'47'),color+'cc',.55);
-   line([0,-101],[0,101],color+'ab',.48);
-   for(let j=-91;j<=91;j+=14){
-     const x=-2+4*pulse;
-     poly([[x-2.4,j-2.8],[x+1,j],[x-2.4,j+2.8]],null,color,.87,false);
+   if(kind==='flash'){
+     g.globalAlpha=Math.max(0,1-elapsed/.32);
+     poly([[-w,-102],[w,-102],[w,102],[-w,102]],hot+'93');
+     for(const d of [-1,0,1])line([w*d,-102],[w*d,102],hot,1.15);
+     g.restore();return;
+   }
+   const warn=kind==='omen';
+   const fill=g.createLinearGradient(-w,0,w,0);
+   for(const [k,c] of [[0,edge],[.16,color],[.5,hot],[.84,color],[1,edge]]){
+     fill.addColorStop(k,c+(warn?(k===.5?'33':'88'):(q>.84?'56':'29')));
+   }
+   poly([[-w,-102],[w,-102],[w,102],[-w,102]],fill,warn?hot:color+'d2',warn?.62:.45);
+   for(const d of [-1,1])line([d*(w-.8),-102],[d*(w-.8),102],color+'be',.34);
+   if(warn){
+     const age=warningSeconds-(1-q)*s.sec;
+     // The head moves only forward. The trail dissolves before the next pass.
+     const cycle=(age*1.6)%1;
+     const a=.25+.75*Math.sin(cycle*pi);
+     const tip=-2.2+cycle*11;
+     for(let y=-96;y<=96;y+=12){
+       g.save();g.translate(tip,y);
+       const bevel=[[0,0],[-5.3,-4.9],[-3.15,-.88],[-3.15,.88],[-5.3,4.9]];
+       g.globalAlpha=a*.55;
+       poly([[-1,0],[-7,-3.6],[-10,0],[-7,3.6]],color);
+       poly([[-4.2,0],[-8,-3.7],[-6.9,0],[-8,3.7]],hot,edge,.22);
+       g.globalAlpha=.58+.42*a;
+       poly(bevel,shade,shade,1.1);
+       poly(bevel,hot,color,.55);
+       poly([[-4.7,-4.2],[0,0],[-4.7,4.2]],null,'#ffffff',.66,false);
+       poly([[-3.35,0],[-4.8,-.95],[-6.1,0],[-4.8,.95]],'#fff');
+       g.restore();
+     }
    }
    g.restore();
  }
  g.save();circle(o,99.5);g.clip();
  if(s.lines){
-   for(const b of s.lines)if(2*b.pair>s.tick)band(b,true);
-   for(const b of s.strips)band(b);
+   for(const b of s.lines)if(2*b.pair>s.tick||2*b.pair===s.tick&&!omenActive(s,b,q)&&q<1)band(b,'origin');
+   for(const b of s.strips)if(2*b.pair<s.tick||q===1)band(b,'next');
+   if(elapsed<.32)for(const b of s.previous)band(b,'flash');
+   for(const b of s.strips)if(omenActive(s,b,q))band(b,'omen');
  }
  if(s.kind==='tower'){
    for(const t of s.towers){
