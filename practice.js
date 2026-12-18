@@ -1,4 +1,4 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=14';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=25';
 
 // Use the same four assignments for the badges, movement and white circles.
 // A retry resets pickups but preserves the original draw.
@@ -27,6 +27,10 @@ export function resolve(s,p,i,guard,beat,marks,damage,group){
  }
  // Without immunity the player still rewinds, then takes both pushes.
  if(s.skill&&!guard)return {};
+ if(s.p5&&(s.kind==='tower'||s.kind==='stack')){
+   const wrong=assess(s,p,i,guard,beat,[],group);
+   if(wrong)return {error:wrong};
+ }
  const hits=areaHits(s,p,i,beat,group);
  if(hits.length>1)return {error:hits.length+'枚同時に被弾',cause:hits.join(' ＋ ')};
  if(hits.length&&damage)return {error:'ダメ低中に再被弾',cause:hits[0]};

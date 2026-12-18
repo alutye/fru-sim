@@ -1,6 +1,7 @@
-import {marking,orbVisible,wingIndex} from './practice.js?v=14';
+import {finalFloor,finalHazards} from './p5-draw.js?v=25';
+import {marking,orbVisible,wingIndex} from './practice.js?v=25';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=14';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=25';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -78,13 +79,16 @@ function backdrop(){
  }
  g.globalAlpha=1;
 }
+let finalPhase=false;
+const finalTools=()=>({g,rad,gradient,circle,line,star,poly,text,glow,unglow,waterStack});
 function floor(){
  const o=[0,0];
  // The supplied square spans one arena diameter. Clip only the scenery outside the rim.
  g.save();
  circle(o,arenaRadius,'#121834');
  g.clip();
- if(floorArt.complete && floorArt.naturalWidth>0){
+ if(finalPhase)finalFloor(finalTools());
+ else if(floorArt.complete && floorArt.naturalWidth>0){
    g.imageSmoothingEnabled=true;
    g.imageSmoothingQuality='high';
    g.drawImage(floorArt,-arenaRadius,-arenaRadius,2*arenaRadius,2*arenaRadius);
@@ -124,9 +128,11 @@ function floor(){
   unglow();circle(o,8,gradient(0,0,8,[0,color+'50'],[1,color+'00']));
   text(label,o,7.35,color);g.restore()
  }
+ if(!finalPhase){
  g.save();g.translate(...fragment);glow('#a9f6ff',4);
  poly([[-3.7,-1],[0,-7],[3.7,-1],[0,6]],'#5eaeec','#cdffff',.45);
  poly([[0,-7],[-1,0],[3.7,-1]],'#e1ffff');poly([[-3.7,-1],[-1,0],[0,6]],'#b5e4f7');unglow();g.restore();
+ }
  text('N',[0,-111.4],5.1,'#f4d898','bold','Georgia,serif');
 }
 // A late image load must redraw only the static layer, even during a timed drill.
@@ -600,6 +606,7 @@ function flightTrace(path,point,t){
 }
 export function render(v){
  const {s,data,me,poses,idx,time,miss,show,dest,inside,guard}=v;
+ if(finalPhase!==!!s.p5){finalPhase=!!s.p5;repaintField()}
  g.clearRect(-117,-117,234,234);
  if(v.preparing){
    // Hide all tethers, status icons and hints until the assignment is revealed.
@@ -608,7 +615,7 @@ export function render(v){
    if(dest){circle(dest,3,null,'#fff',.4);circle(dest,1,'#fff')}
    return;
  }
- hazards(v);
+ if(s.p5)finalHazards(v,finalTools());else hazards(v);
  const {marks,damage,flight,aim=s.aim?.[me]}=v;
  if(flight)flightTrace(flight,poses[me],v.q*s.sec);
  if(damage)damagePin(damage.point);

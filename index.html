@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080f1e">
-<title>絶エデン P4 ｜ ギミック練習シミュレーター</title>
-<meta name="description" content="絶エデンP4のソロ・パーティ練習用。光と闇の竜詩と時間結晶の配置・移動を俯瞰図で練習できます。">
-<link rel="stylesheet" href="./style.css?v=22">
+<title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
+<meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を俯瞰図で練習できます。">
+<link rel="stylesheet" href="./style.css?v=25">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -23,7 +23,8 @@
   <nav aria-label="練習範囲">
    <button data-mode="song" aria-pressed="true"><i data-icon="chain"></i>光と闇の竜詩</button>
    <button data-mode="crystal" aria-pressed="false"><i data-icon="hour"></i>時間結晶</button>
-   <button data-mode="all" aria-pressed="false"><i data-icon="layers"></i>通し練習</button>
+   <button data-mode="all" aria-pressed="false"><i data-icon="layers"></i>P4通し</button>
+   <button data-mode="p5" aria-pressed="false"><i data-icon="sword"></i>P5<span class="longTitle"> 最終</span></button>
   </nav>
   <div class="tools">
    <button id="sound" class="plain" aria-label="効果音をオン" title="効果音をオン"><i data-icon="mute"></i></button>
@@ -53,6 +54,7 @@
    <div id="mini"></div>
    <button id="damage" hidden title="被弾記録を確認">ダメ低</button>
    <div id="notice" role="status"></div>
+   <div id="limit" hidden><div><span id="limitName"></span><div class="limitTrack"><div></div><b></b></div></div><button class="fine" id="useLB">LB3 [ F ]</button></div>
    <div id="shield" hidden>
     <span id="returnClock" role="timer"><img src="./status/rewind.png" alt="" width="22" height="21"><span id="returnLabel">リターン</span> <b id="returnSec"></b> 秒</span>
     <button id="protect" class="fine"></button>
@@ -73,7 +75,7 @@
   <div id="wingStatus" hidden></div>
  </section>
  <section class="card timeline">
-  <div class="card-title"><i data-icon="timeline"></i><h2>タイムライン</h2><span id="stepCount" class="minor"></span></div>
+  <div class="card-title"><i data-icon="timeline"></i><h2>タイムライン</h2><select id="chapter" aria-label="P5の練習開始位置" hidden></select><span id="stepCount" class="minor"></span></div>
   <div id="list"></div>
  </section>
  <div class="actions">
@@ -87,5 +89,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=23"></script>
+<script type="module" src="./app.js?v=25"></script>
 </body></html>

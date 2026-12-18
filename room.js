@@ -1,5 +1,6 @@
+import {roomKeys,createRelay} from "./relay.js?v=24";
 // Only the room owner advances the encounter. Guests send input, never outcomes.
-const protocol='eden-drill-14-';
+const protocol='eden-drill-24-';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>alphabet[n&31]).join('');
 export const roomCode=value=>String(value).trim().split('#room=').at(-1).replace(/[\s-]/g,'').toUpperCase();
@@ -19,13 +20,23 @@ export function acceptInput(actor,m){
  }
  if(m?.type==='stop'){actor.dir=[0,0];actor.dest=null}
 }
-// Invite codes are local to a room. Same-browser tabs also work without a network.
-export function connectRoom({code='',role,receive,drop,status,localOnly=false}){
+// A logical seat belongs to a client, regardless of how it reaches the host.
+export function connectRoom({code='',role,receive,drop,status,localOnly=false,transport='auto'}){
  const host=!code,room=code||id(),self=host?'host':id();
- const recipients=new Map();
- let peer=null,closed=false,online=false,connected=false,opening,deadline;
- const channel=typeof BroadcastChannel==='function'?new BroadcastChannel(protocol+room):null;
+ const recipients=new Map(),hello={type:'join',role};
+ const auto=transport==='auto',allowRTC=!localOnly&&(auto||transport==='rtc');
+ const channel=(auto||localOnly)&&typeof BroadcastChannel==='function'?new BroadcastChannel(protocol+room):null;
  const local=(to,msg)=>channel?.postMessage({from:self,to,msg});
+ let peer,relay,keys,closed=false,signaling=false,opening,deadline,fallback,restart;
+ const current=()=>recipients.get('host');
+ const online=()=>!!(relay?.open||signaling);
+ const labels={local:'同じブラウザー',relay:'中継',rtc:'直接通信'};
+ function hostStatus(){
+   if(!host||closed)return;
+   const available=[relay?.open?'中継':'',signaling?'直接通信':''].filter(Boolean);
+   if(available.length)status('招待できます ・ '+available.join(' / '));
+   else status('再接続中…'+(channel?'　同じブラウザー内は利用可能':''));
+ }
  function remove(key){
    const c=recipients.get(key);
    if(!c)return;
@@ -35,94 +46,122 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false}){
  }
  function send(key,msg){
    const c=recipients.get(key);
-   if(!c||closed)return;
-   if(!c.link){local(key,msg);return true}
-   if(!c.link.open)return;
-   if(msg.type==='view'&&(c.link.dataChannel?.bufferedAmount||0)>64000)return;
-   try{c.link.send(msg);return true}catch{remove(key)}
+   if(!c||closed)return false;
+   if(c.via==='local'){local(key,msg);return true}
+   if(c.via==='relay')return !!relay?.submit(key,msg);
+   if(!c.link.open)return false;
+   if(msg.type==='view'&&(c.link.dataChannel?.bufferedAmount||0)>64000)return false;
+   try{c.link.send(msg);return true}catch{remove(key);return false}
  }
- function accept(key,msg,link=null){
-   if(closed||!msg||typeof msg.type!=='string')return;
-   if(!recipients.has(key)){
-     if(host&&msg.type!=='join')return;
-     if(!host&&key!=='host')return;
-     if(host&&recipients.size>=7){
-       const nope={type:'refuse',reason:'満員です。'};
-       if(link)link.send(nope);else local(key,nope);
+ function sendViews(shared,personal){
+   const group={};
+   for(const [key,details] of personal){
+     if(recipients.get(key)?.via==='relay')group[key]=details;
+     else send(key,{...shared,...details});
+   }
+   if(Object.keys(group).length)relay?.submit('*',{type:'group',shared,personal:group});
+ }
+ function accept(key,msg,via,link=null){
+   if(closed||typeof key!=='string'||(host?!validCode(key):key!=='host')||typeof msg?.type!=='string')return;
+   let c=recipients.get(key);
+   if(!c){
+     if(host?msg.type!=='join':!['view','refuse'].includes(msg.type))return;
+     c={via,link};recipients.set(key,c);
+     if(host&&recipients.size>7){
+       send(key,{type:'refuse',reason:'満員です。'});recipients.delete(key);
        return;
      }
-     recipients.set(key,{link,t:Date.now()});
+     if(!host){
+       clearTimeout(opening);clearTimeout(deadline);clearTimeout(fallback);
+       if(via!=='rtc')peer?.destroy();
+       if(via!=='relay')relay?.close();
+       status('接続済み ・ '+labels[via]);
+     }
    }
-   if(!host&&!connected){
-     connected=true;clearTimeout(opening);clearTimeout(deadline);
-     status(link?'オンライン':'同じブラウザーで接続');
+   if(c.via!==via||c.link!==link){
+     if(!host||msg.type!=='join'||Date.now()-c.t<4000)return;
+     const old=c.link;c.via=via;c.link=link;old?.close();
    }
-   const c=recipients.get(key);
-   if(c.link!==link)return;
    c.t=Date.now();
    if(msg.type==='bye')return remove(key);
    if(msg.type==='ping')return send(key,{type:'pong'});
    if(msg.type!=='pong')receive(key,msg);
  }
- if(channel)channel.onmessage=({data})=>{
-   if(data?.to===self&&(host?validCode(data.from):data.from==='host'))accept(data.from,data.msg);
- };
- const hello={type:'join',role};
+ if(channel)channel.onmessage=({data})=>{if(data?.to===self)accept(data.from,data.msg,'local')};
  function setup(link){
-   const key=host?link.peer:'host';
+   const key=host?link.metadata?.client:'host';
+   if(host&&(typeof key!=='string'||!validCode(key))){link.close();return}
    link.on('open',()=>{
-     if(closed||(!host&&connected)){link.close();return}
-     if(!host){status('ホストに参加を申請中…');link.send(hello)}
+     if(closed||current()){link.close();return}
+     if(!host)link.send(hello);
    });
-   link.on('data',m=>accept(key,m,link));
+   link.on('data',m=>accept(key,m,'rtc',link));
    const end=()=>{if(recipients.get(key)?.link===link)remove(key)};
    link.on('close',end);link.on('error',end);
  }
- function offline(reason){
-   if(closed)return;
-   online=false;
-   if(host)status('外部未接続・このブラウザー内のみ');
-   else if(!connected)status(reason==='peer-unavailable'?'ルームが見つかりません。コードとホストの接続状態をご確認ください。':reason==='timeout'&&peer?.open?'ホストと直接通信できません。ネットワークを確認して、もう一度参加してください。':'接続できません。ネットワークを確認してください。'+(reason?'（'+reason+'）':''),true);
- }
- function openNetwork(){
-   if(closed||connected||localOnly)return;
+ function direct(){
+   if(closed||current()||!allowRTC||!globalThis.Peer||peer)return;
+   if(!host)status('直接通信でホストを探しています…');
    try{
-     if(!globalThis.Peer)return offline();
-     peer=new globalThis.Peer(host?protocol+room:protocol+'guest-'+self,{secure:true,debug:0});
+     peer=new globalThis.Peer(host?keys.peer:'fru24-guest-'+self,{secure:true,debug:0});
      peer.on('open',()=>{
-       if(closed)return;
-       online=true;
-       if(host){clearTimeout(deadline);status('オンライン・招待できます')}
-       else if(!connected){
-         status('ホストとの通信を確立中…');
-         setup(peer.connect(protocol+room,{serialization:'json',reliable:true}));
-       }
+       if(closed||current())return;
+       signaling=true;
+       if(host)hostStatus();
+       else setup(peer.connect(keys.peer,{serialization:'json',reliable:true,metadata:{client:self}}));
      });
      peer.on('connection',link=>{if(host)setup(link);else link.close()});
      peer.on('error',e=>{
-       if(!host||e.type!=='peer-unavailable')offline(e.type);
+       if(closed||current()||e.type==='peer-unavailable'&&host)return;
+       if(!host&&transport==='rtc'&&e.type==='peer-unavailable')status('直接通信のホストが見つかりません。コードと接続方法を確認してください。',true);
+       if(host){signaling=peer.open;hostStatus()}
      });
      peer.on('disconnected',()=>{
-       if(closed)return;
-       offline();
-       if(host&&!peer.destroyed)setTimeout(()=>{if(!closed&&peer.disconnected&&!peer.destroyed)peer.reconnect()},2200);
+       if(closed||current())return;
+       signaling=false;hostStatus();
+       if(host&&!peer.destroyed)restart=setTimeout(()=>{if(!closed&&peer.disconnected&&!peer.destroyed)peer.reconnect()},2600);
      });
-   }catch{offline()}
+   }catch{hostStatus()}
+ }
+ async function openNetwork(){
+   if(closed||current()||localOnly)return;
+   try{keys=await roomKeys(room)}catch{
+     if(!closed&&!current())status('オンライン接続には HTTPS が必要です。',!host);
+     return;
+   }
+   if(closed||current())return;
+   if(auto||transport==='relay'){
+     relay=createRelay({self,keys,onPacket:(key,m)=>accept(key,m,'relay'),onStatus:up=>{
+       if(closed)return;
+       if(host){hostStatus();return}
+       if(current()&&current().via!=='relay')return;
+       status(up?(current()?'中継に再接続しました':'中継でホストを探しています…'):'中継に再接続中…');
+       if(up)relay.submit('host',hello);
+     }});
+   }
+   if(host||!auto)direct();
+   else fallback=setTimeout(direct,3900);
  }
  if(!host)local('host',hello);
- opening=setTimeout(openNetwork,host?1:350);
- deadline=setTimeout(()=>{if(!online||!host&&!connected)offline('timeout')},24000);
+ opening=setTimeout(openNetwork,host||!channel?0:220);
+ deadline=setTimeout(()=>{
+   if(closed||current()||localOnly)return;
+   if(!host)status(relay?.open?'ホストから応答がありません。コードとホストの接続方法を確認してください。':'接続できません。ホストと同じ接続方法を選び、通信環境を確認してください。',true);
+   else if(!online())status('外部に接続できません。再試行中…'+(channel?'（同じブラウザー内は利用可能）':''));
+ },host?10000:16500);
  const pulse=setInterval(()=>{
+   if(!host&&!current()){local('host',hello);relay?.submit('host',hello)}
    for(const [key,c] of recipients){
-      if(Date.now()-c.t>14000)remove(key);
-      else send(key,{type:'ping'});
+     if(Date.now()-c.t>18000)remove(key);
+     else send(key,{type:'ping'});
    }
  },2400);
  function close(){
    if(closed)return;
    for(const key of recipients.keys())send(key,{type:'bye'});
-   closed=true;clearTimeout(opening);clearTimeout(deadline);clearInterval(pulse);
-   channel?.close();peer?.destroy();recipients.clear();
+   closed=true;
+   for(const timer of [opening,deadline,fallback,restart])clearTimeout(timer);
+   clearInterval(pulse);channel?.close();relay?.close();peer?.destroy();recipients.clear();
  }
- return {host,room,send,close,remove,get online(){return online}};
+ return {host,room,send,sendViews,close,remove,get online(){return online()}};
 }

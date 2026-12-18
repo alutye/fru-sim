@@ -1,3 +1,4 @@
+import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=25';
 import {bindTimers} from './effects.js?v=14';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
@@ -21,7 +22,7 @@ export const waymarks={
 export const kinds=['赤ブリザガ','赤ブリザガ','赤エアロガ','赤エアロガ','青エラプション','青ウォタガ','青ホーリー','青ブリザガ'];
 export const priorities=[2,0,1,4,5,6,7,3];
 export const shapes=['リボン','四角','砂時計'];
-export const defaults={line:'any',shape:'any',adjust:'any',safe:'any',effect:'any',purple:'any',number:'any',waveX:'any',waveY:'any',spawn:'any',tank:'0'};
+export const defaults={cardinal:'any',blade:'any',firstTower:'any',wing:'any',secondTower:'any',line:'any',shape:'any',adjust:'any',safe:'any',effect:'any',purple:'any',number:'any',waveX:'any',waveY:'any',spawn:'any',tank:'0'};
 // Six etched circles on the supplied 1440px floor: centres 396px from the middle,
 // radii 432px. Their positions rotate around the centre of the arena.
 const metre=arenaRadius/20;
@@ -181,7 +182,7 @@ function drawEffects(opts,me){
  return {u,n,x,order,numbers,quietus,taker:pick([0,1,2,3,4,5,6,7])};
 }
 export function generate(opts,me){
- return {l:drawLines(opts,me),c:drawEffects(opts,me)};
+ return {l:drawLines(opts,me),c:drawEffects(opts,me),p5:rollFinal(opts)};
 }
 const compass=([x,y])=>(Math.abs(y)>5?ns(y):'')+(Math.abs(x)>5?ew(x):'')||'中央';
 function stack(ids,[cx,cy],spacing=7){
@@ -200,6 +201,7 @@ function makeStep(id,label,sec,pos,guide,radius=11,more={}){
  return {id,label,sec,pos,guide,radius,aim:pos,...more};
 }
 export function build(mode,caseData){
+ if(mode==='p5')return buildFinal(caseData.p5);
  const list=[],{l,c}=caseData;
  const add=(...a)=>list.push(makeStep(...a));
  const slot=i=>l.towers.includes(i)?l.towers.indexOf(i):l.fans.indexOf(i);
@@ -353,6 +355,7 @@ export function build(mode,caseData){
 }
 // Count each resolving shape exactly once, even when a wave overlaps a clock.
 export function areaHits(s,p,i,beat=1,group){
+ if(s.p5)return finalHits(s,p,i,group||s.pos.map((v,j)=>j===i?p:v));
  const hits=[];
  if(s.blast&&(!s.wave||beat===1)){
    for(const center of s.blast.points){
@@ -423,10 +426,12 @@ function formationError(s,p,i,group){
  if(['holy','bait'].includes(s.id)&&dist(p,fragment)<30)return '北の欠片に近すぎます';
  return '担当位置から外れています';
 }
-export function assess(s,p,i,guard,beat=1,hits=areaHits(s,p,i,beat),group){
+export function assess(s,p,i,guard,beat=1,hits,group){
+ hits??=areaHits(s,p,i,beat,group);
  if(s.skill&&!guard) return 'ノックバック対策が未発動';
  if(Math.hypot(...p)>arenaRadius+1e-6)return 'フィールドの外です';
  if(hits.length&&s.taker===undefined)return hits[0]+'に被弾';
+ if(s.p5)return finalError(s,p,i,group);
  if(s.wave&&(s.id!=='place'||beat===0))return '';
  return formationError(s,p,i,group);
 }

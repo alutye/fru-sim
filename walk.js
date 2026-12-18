@@ -1,4 +1,4 @@
-import {dist,mix} from './drill.js?v=14';
+import {dist,mix} from './drill.js?v=25';
 
 // Movement uses simulated seconds, independently of the manual judgment clock.
 export const moveSpeed=40;

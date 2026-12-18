@@ -1,0 +1,106 @@
+import {cleave,tether,towerSize,lineWidth,burstSize} from './p5.js?v=25';
+const pi=Math.PI,o=[0,0],gold='#ffdb86',purple='#c89aff';
+export function finalFloor({g,rad,gradient,circle,line,star,poly}){
+ // Original radial design. Field coordinates and waymarks are shared with P4.
+ circle(o,100,gradient(0,0,100,[0,'#343156'],[.42,'#192744'],[.82,'#0e1d35'],[1,'#302944']));
+ for(const r of [18,21,33,35,50,64,66,84,91,96]){
+   circle(o,r,null,r%2?'#f0c68085':'#88b9e666',.32);
+ }
+ for(let i=0;i<16;i++){
+   const a=i*pi/8;
+   g.save();g.rotate(a);
+   const c=i%2?'#ffffff22':'#efd19752';
+   line([0,-22],[0,-96],c,.28);
+   poly([[0,-17],[-12,-48],[0,-92],[12,-48]],'#7edfff06',c,.36);
+   poly([[0,-35],[-4,-50],[0,-80],[4,-50]],null,'#a2e6ff25',.24);
+   poly([[0,-67],[-6,-83],[0,-96],[6,-83]],i%2?'#a1dcfe09':'#ebbc7615',c,.25);
+   star(0,-84,i%2?1.6:3.3,'#f3e5b690');
+   star(0,-34,1.6,'#c1eaff87');
+   g.restore();
+ }
+ for(let i=0;i<64;i++){
+   const a=i*pi/32;
+   line(rad(94,a),rad(96,a),'#e1c28975',.38);
+   const [x,y]=rad(15+(i*47%77),i*2.42);
+   star(x,y,.31+(i%4)*.18,'#b5eeff85');
+ }
+}
+export function finalHazards({s,q,poses,show},tools){
+ const {g,circle,poly,text,line,glow,unglow,waterStack,rad}=tools;
+ const pulse=.5+.5*Math.sin(q*pi*6);
+ function band(b,ghost=false){
+   const [x,y]=b.n,color=b.light?gold:purple;
+   g.save();g.rotate(Math.atan2(y,x));g.translate(b.d,0);
+   if(ghost){
+     line([0,-101],[0,101],color+'a0',.62);
+     g.restore();return;
+   }
+   poly([[-b.h,-102],[b.h,-102],[b.h,102],[-b.h,102]],color+(q>.84?'73':'47'),color+'cc',.55);
+   line([0,-101],[0,101],color+'ab',.48);
+   for(let j=-91;j<=91;j+=14){
+     const x=-2+4*pulse;
+     poly([[x-2.4,j-2.8],[x+1,j],[x-2.4,j+2.8]],null,color,.87,false);
+   }
+   g.restore();
+ }
+ g.save();circle(o,99.5);g.clip();
+ if(s.lines){
+   for(const b of s.lines)if(2*b.pair>s.tick)band(b,true);
+   for(const b of s.strips)band(b);
+ }
+ if(s.kind==='tower'){
+   for(const t of s.towers){
+     if(t.index<s.n||(!s.n&&q<t.index*.21))continue;
+     const active=t.index===s.n,color=active?'#ffcd7d':'#80bfff';
+     const [x,y]=t.p;
+     circle(t.p,towerSize,color+(active?'37':'18'),color,active?.85:.46);
+     circle(t.p,towerSize-2,null,color+'ad',.3);
+     if(active)circle(t.p,towerSize-1,null,'#fff4ca',1.45,-pi/2,-pi/2+2*pi*(1-q));
+     for(const dx of [-3.1,3.1])poly([[x+dx,y-7],[x+dx+1.9,y-4],[x+dx,y-1],[x+dx-1.9,y-4]],color);
+     text(String(t.index+1),[x,y+5],7.5,color);
+   }
+   if(s.tank!=null){
+     const {start,end}=cleave(s,poses),target=tether(s,poses),c=s.light?gold:purple;
+     const [x,y]=poses[target];
+     g.beginPath();g.moveTo(0,0);g.arc(0,0,101,start,end);g.closePath();
+     g.fillStyle=c+(q>.85?'5d':'29');g.fill();g.strokeStyle=c+'b9';g.lineWidth=.6;g.stroke();
+     line(o,poses[s.tank],'#ff9277',.78);
+     line(o,[x,y],'#150d28',1.9);line(o,[x,y],c,1.15);
+     circle([x,y],burstSize,c+'2f',c,.7);
+     text(s.light?'光':'闇',[0,-14],6.2,c);
+     if(show){
+       const v=rad(80,s.rot+pi/2);
+       text('6時',v,5.2,'#fff2d6');
+     }
+   }
+ }
+ if(s.kind==='strike'||s.kind==='dodge'){
+   const evade=s.kind==='dodge';
+   for(const k of [-1,1]){
+     const color=k<0?gold:purple;
+     g.save();g.rotate(-k*pi/4);
+     const w=lineWidth;
+     poly([[-w,0],[w,0],[w,103],[-w,103]],color+(evade?'52':'29'),color,.62);
+     for(let y=12;y<=96;y+=11){
+       const off=evade?1+3*pulse:1;
+       for(const d of [-1,1])poly([[d*w,y-3],[d*(w-off),y],[d*w,y+3]],color+'e0');
+     }
+     if(!evade)circle([0,25],8,color+'2b',color,.48);
+     g.restore();
+     text(k<0?'光':'闇',[k*57,57],6,color);
+   }
+ }
+ if(s.kind==='lb'){
+   for(let j=0;j<3;j++)circle(o,95-11*j-q*10,null,'#ffe8af77',.6);
+ }
+ g.restore();
+ // A compass emblem indicates the locked orientation without obscuring the floor.
+ const heading=s.tank!=null?Math.atan2(poses[s.tank][1],poses[s.tank][0]):(s.angle||0)+pi/2;
+ g.save();g.rotate(heading);
+ circle(o,34,null,'#d7e7ff70',.45);
+ circle(o,6.8,'#111729d9','#e2cf99',.5);
+ glow('#e1c997',1.5);
+ poly([[8.4,0],[-3.3,-4.5],[-.7,0],[-3.3,4.5]],'#f5dfa7');
+ unglow();g.restore();
+ if(s.kind==='stack')for(const p of s.bases)waterStack(p,(1-q)*s.sec);
+}

@@ -1,13 +1,15 @@
+import {lbOpen} from './p5.js?v=25';
 import {installJobPins} from './pins.js?v=22';
-import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=14';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=14';
+import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=25';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,fromPointer,setJobIcons} from './draw.js?v=23';
+import {resize,render,fromPointer,setJobIcons} from './draw.js?v=25';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=19';
-import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=14';
-import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=14';
+import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=25';
+import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=25';
 const $=s=>document.querySelector(s);
 const icons={
+ sword:'<path d="m6 18 4-4m-7 2 5 5m-1-9 5 5m-3-3 8-10 5-2-2 6-9 8M3 21l2-2"/>',
  group:'<circle cx="9" cy="7" r="3.4"/><path d="M2 20v-2a6.8 6.8 0 0 1 13.6 0v2zM16 4a3.5 3.5 0 0 1 0 6.7M17.5 14a5 5 0 0 1 4 5.7"/>',
  chain:'<path d="M3 4v16L21 4v16L3 4Z"/><path d="m12 9 3 3-3 3-3-3z"/>',
  hour:'<path d="M5 3h14M5 21h14M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4M9 6h6M9 18h6"/>',
@@ -33,9 +35,9 @@ const svg=id=>'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" strok
 const icon=id=>'<i>'+svg(id)+'</i>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=svg(el.dataset.icon));
 const dialog=$('#dialog'),game=$('#game'),list=$('#list'),btn=$('#go');
-let mode='song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data);
+let mode=new URLSearchParams(location.search).get('phase')==='5'?'p5':'song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data);
 let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,guide=true,sound=false,guard=false,demo=false;
-let counters=[];
+let counters=[],lbUsed=-1;
 let keys=new Set(),results=[],live,origin,botStart,dest=null,last=performance.now(),tock=-1,returnPoint=null,flyFrom=null,flyTo=null,groupFrom=null,streak=0,audio,toastId;
 const current=()=>s.id;
 let marks,damage=null,failure=null,flight=null,guardUntil=0;
@@ -82,7 +84,7 @@ function toast(str){
 }
 function ready(at=0,run=false,keep=false){
  const retryReturn=!!flight&&run&&steps[at].skill;
- resetMotion();idx=at;s=steps[idx];elapsed=0;beat=0;guard=s.id==='wings';tock=-1;
+ resetMotion();lbUsed=-1;idx=at;s=steps[idx];elapsed=0;beat=0;guard=s.id==='wings';tock=-1;
  flight=null;failure=null;guardUntil=guard?immunityAfterReturn(2):0;
  lead=!run&&(at===0||s.id==='chain'||s.id==='clocks')?leadSeconds:0;
  repeatPattern=keep;
@@ -119,13 +121,37 @@ function startAttempt(){
 function setRole(i){
  if(i===me)return;
  me=i;
- const changed=opts.line!=='any'||opts.effect!=='any'||opts.number!=='any';
+ const changed=mode!=='p5'&&(opts.line!=='any'||opts.effect!=='any'||opts.number!=='any');
  resetRun();
  if(changed)newSet('担当条件を反映しました');
  else{ready(idx);toast(roles[me]+' に交代')}
 }
 const hitAt=()=>s.wave&&!beat?s.sec*s.wave.split:s.sec;
+function lbWho(){
+ const humans=net?seats():[me];
+ return demo?-1:s.lb.ids.find(i=>humans.includes(i))??-1;
+}
+function limitMeter(){
+ const q=elapsed/s.sec,ready=state==='run'&&lbUsed<0&&lbOpen(s,q);
+ const owner=lbWho(),used=lbUsed>=0;
+ const text=s.lb.job+'LB3 ・ '+(used?roles[lbUsed]+' 発動済み':(owner<0?'NPC':roles[owner])+(ready?' 発動！':' 待機'));
+ if($('#limitName').textContent!==text)$('#limitName').textContent=text;
+ const panel=$('#limit');
+ panel.style.setProperty('--lo',(s.lb.min*100)+'%');
+ panel.style.setProperty('--hi',(s.lb.max*100)+'%');
+ panel.style.setProperty('--now',(q*100)+'%');
+ panel.dataset.ready=ready;
+ $('#useLB').hidden=owner!==me||used;
+ $('#useLB').disabled=!ready;
+}
+function issueLB(i){
+ if(!s.lb||lbUsed>=0||state!=='run'||i!==lbWho())return;
+ if(!lbOpen(s,elapsed/s.sec)){toast('ゲージの点灯中に発動してください');return}
+ lbUsed=i<0?s.lb.ids[0]:i;
+ lastSend=0;limitMeter();ping(1100,.2);
+}
 function clockText(){
+ if(s.lb)limitMeter();
  if(lead){
    const display=lead.toFixed(1);
    if($('#timer').textContent!==display)$('#timer').textContent=display;
@@ -174,6 +200,7 @@ function statusImages(active,i){
 }
 function badge(i,active){
  if(lead)return '—';
+ if(s.p5)return (guide||demo||s.kind==='dodge')?s.badge(i):'';
  const {l,c}=data,id=current(),pictures=statusImages(active,i);
  if(['chain','take','water'].includes(id)){
   let tether=l.lines.includes(i);
@@ -233,6 +260,13 @@ function members(){
  counters=Array.from(document.querySelectorAll('[data-expiry]'),node=>({node,end:Number(node.dataset.expiry)}));
 }
 function timeline(){
+ const chapters=$('#chapter');
+ chapters.hidden=!s.p5;
+ if(s.p5){
+   const points=steps.map((st,j)=>[j,st.tick===0?'光塵 '+st.round:st.kind==='tower'&&!st.n?'片翼 '+st.round:st.kind==='strike'&&!st.n?'星霊 '+st.round:st.lb?.job==='タンク'?'櫃':st.lb?'時間切れ':'']).filter(([,label])=>label);
+   if(!chapters.options.length)chapters.innerHTML=points.map(([j,label])=>'<option value="'+j+'">'+label+'</option>').join('');
+   chapters.value=String(points.filter(([j])=>j<=idx).at(-1)[0]);
+ }
  $('#stepCount').innerHTML='<b>'+String(idx+1).padStart(2,'0')+'</b> / '+String(steps.length).padStart(2,'0');
  const top=list.scrollTop;
  list.innerHTML=steps.map((step,j)=>'<button class="entry '+(results[j]||'')+'" data-jump="'+j+'" aria-current="'+(idx===j)+'" title="この場面から練習"><span class="node"></span><span>'+step.label+'</span><small>'+step.sec.toFixed(1)+'s</small></button>').join('');
@@ -242,6 +276,7 @@ function timeline(){
  if(diff+el.offsetHeight>list.clientHeight)list.scrollTop+=diff+el.offsetHeight-list.clientHeight+9
 }
 function neutral(){
+ if(s.p5)return s.lb?s.guide(me):({blade:'2本ずつ発動する帯の外で判定を迎えます。',stack:'ボスの左右で4人ずつ頭割り。',tower:'塔の順番と光った翼を確認。扇と線を分けます。',strike:'左右の直線で頭割り。先頭の順番に注意。',dodge:'残った直線を避けてから次の列へ。'})[s.kind];
  const {l,c}=data,id=current();
  if(id==='chain')return '線とウォタガの位置を確認し、塔と扇に分かれてください。';
  if(id==='water')return '光った半面を避け、南北2組で頭割り。';
@@ -257,9 +292,15 @@ function neutral(){
 const protectName=()=>guardName(jobs[me]);
 function hint(){
  if(lead){
+   if(s.p5)return (repeatPattern?'同じ配置で開始。':'開始時に配置を抽選。')+'王冠の形と、最初に光る2本を確認します。';
    const what=s.id==='chain'?'線とウォタガ':s.id==='clocks'?'デバフと攻撃番号':'最初の誘導位置';
    if(state==='ready')return (repeatPattern?'同じ配置で開始します。':'開始時に担当を抽選します。')+'2秒後に'+what+'が表示されます。';
    return 'まもなく'+what+'が表示されます。';
+ }
+ if(s.lb){
+   const owner=lbWho();
+   if(owner<0)return s.lb.job+'LB3はNPCが自動発動。集合して詠唱完了を待ちます。';
+   if(owner!==me)return roles[owner]+' が'+s.lb.job+'LB3を担当。集合して詠唱完了を待ちます。';
  }
  if(s.skill&&!rate)return '残り2秒で F キーか「'+protectName()+'」。1発目だけを防ぎます。';
  if(flight){
@@ -271,13 +312,18 @@ function hint(){
  return guide||state==='fail'||demo?s.guide(me):neutral();
 }
 function update(){
+ $('h1 span').textContent=s.p5?'P5':'P4';
+ document.body.classList.toggle('final',!!s.p5);
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+ $('#limit').hidden=!s.lb||state==='done'||state==='fail';
+ if(net?.host)lastSend=0;
  const miss=state==='fail',done=state==='done',playing=state==='run',paused=state==='pause';
  const labels={ready:'待機中',run:demo?'お手本':rate?'練習中':'手動練習',pause:'一時停止',fail:'ミス',done:'完了'};
- $('#state').textContent=lead&&playing?'準備中':labels[state];
+ $('#state').textContent=lead&&playing?'準備中':labels[state]+(s.p5&&!lead&&!done&&!miss?'　'+s.round+'周目':'');
  $('#spaceLabel').textContent=rate||flight||lead?'開始 / 停止':'開始 / 判定';
  $('.now').dataset.flag=state;
  $('#title').textContent=miss?failure.error:done?(demo?'お手本終了':'練習終了'):flight?s.label+'　'+(beat+1)+' / 2':s.wave?s.label.split('・')[0]+'　'+(s.wave.first+beat)+' / 4':s.label;
- if(lead)$('#title').textContent=s.id==='chain'?'光と闇の竜詩':s.id==='clocks'?'時間結晶':'通し練習';
+ if(lead)$('#title').textContent=s.p5?'P5　最終フェーズ':s.id==='chain'?'光と闇の竜詩':s.id==='clocks'?'時間結晶':'通し練習';
  const passed=results.filter(v=>v==='good'||v==='hurt').length;
  $('#detail').textContent=done?(demo?'「お手本設定」で「自分で操作」に切り替えると、同じ配置を練習できます。':passed+' / '+steps.length+' 場面をクリア。'+(damage?'ダメ低あり。被弾記録から場所を確認できます。':streak===steps.length?'一度もミスせずに完走しました。':'同じ配置での再挑戦や、再抽選ができます。')):failure?.cause||hint();
  const attack=$('#attack'),slot=marks.slots.indexOf(me);
@@ -300,7 +346,7 @@ function update(){
  $('#protect').textContent=guard?'発動済み':protectName()+'  [ F ]';
  $('#protect').disabled=guard;
  $('#guide').setAttribute('aria-checked',guide);
- $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>opts[k]!==defaults[k])?'条件を変更':'パターン設定';
+ $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>['cardinal','blade','firstTower','wing','secondTower'].includes(k)===!!s.p5&&opts[k]!==defaults[k])?'条件を変更':'パターン設定';
  members();timeline();clockText();roomControls();
 }
 function action(){
@@ -309,6 +355,11 @@ function action(){
   if(lead||rate||flight||awaitingParty){pause();return}
   if(s.skill&&!demo&&!guard&&!canProtect(s,elapsed)){
     elapsed=s.returnIn-2;clockText();return
+  }
+  if(s.lb&&lbUsed<0){
+    elapsed=s.sec*(s.lb.min+.06);
+    if(lbWho()<0)issueLB(-1);
+    else{clockText();toast('FキーまたはボタンでLB3を発動');return}
   }
   elapsed=hitAt();
   if(demo&&!walk)live=[...s.aim[me]];
@@ -336,6 +387,9 @@ function fail(reason){
 }
 function judge(){
  if(state!=='run')return;
+ if(s.lb&&lbUsed<0&&lbWho()>=0){
+   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に F キーで発動します。'});return;
+ }
  if(demo&&s.skill){guard=true;guardUntil=immunityAfterReturn(2)}
  pickUp(live);
  const group=guests.size?s.pos.map((p,i)=>i===me?live:occupant(i)?.p??p):undefined;
@@ -363,7 +417,7 @@ function judge(){
    if(damage?.index!==idx)toast('リターン設置　青い円が戻り先です');
  }
  flyFrom=null;groupFrom=null;
- idx++;s=steps[idx];
+ idx++;s=steps[idx];lbUsed=-1;
  // Carry actual positions across checkpoints, including early manual advances.
  botStart=walk?walk.poses.slice():isWalkStep(s)?lastPoses.slice():prev.pos.slice();
  walk=isWalkStep(s)?walk||beginWalk():null;
@@ -392,6 +446,11 @@ function judge(){
  origin=[...live];ping(760);update();
 }
 function activate(){
+ if(s.lb){
+   if(state!=='run'||lbWho()!==me||lbUsed>=0)return;
+   if(visitor())input({type:'lb',idx});else issueLB(me);
+   return;
+ }
  if(visitor()){if(canProtect(s,elapsed)&&state==='run')input({type:'guard'});return}
  if(!s.skill||state!=='run'||guard||demo)return;
  if(!canProtect(s,elapsed)){toast('リターン残り2秒から使用できます');return}
@@ -447,9 +506,10 @@ function advanceSegment(dt){
    moveGuests(dt);
    if(!lead){origin=[...live];ping(810);update()}else clockText();
  }else{
-   const manualLimit=s.skill?Math.max(elapsed,s.returnIn-2):Math.min(hitAt(),s.sec*(s.orbit?1:.85));
+   const manualLimit=s.lb?s.sec*(s.lb.min+.08):s.skill?Math.max(elapsed,s.returnIn-2):Math.min(hitAt(),s.sec*(s.orbit?1:.85));
    const before=live;
    elapsed=(rate||flight)?Math.min(hitAt(),elapsed+dt):Math.min(manualLimit,elapsed+dt*(s.returnIn?1:2));
+   if(s.lb&&lbWho()<0&&elapsed/s.sec>=s.lb.min+.05&&lbUsed<0)issueLB(-1);
    if(walk){
      const changed=walk.advance(s,dt);
      if(demo)live=walk.poses[me];
@@ -492,7 +552,7 @@ function frame(now){
   lastPoses=poses;streamView(now,poses);
   const target=state!=='done'&&!flight;
   const show=target&&(guide||demo);
-  const inside=!assess(s,live,me,guard,s.id==='place'?1:beat);
+  const inside=!assess(s,live,me,guard,s.id==='place'?1:beat,undefined,s.p5?poses:undefined);
   render({preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show,inside});
   lastRender=now;
  }
@@ -531,7 +591,8 @@ list.onclick=e=>{if(visitor())return;const b=e.target.closest('[data-jump]');if(
 btn.onclick=action;
 $('#reset').onclick=e=>newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
 $('#roll').onclick=()=>newSet('配置を再抽選しました');
-$('#protect').onclick=activate;
+$('#useLB').onclick=$('#protect').onclick=activate;
+$('#chapter').onchange=e=>{if(visitor())return;e.target.blur();streak=0;ready(Number(e.target.value))};
 $('#speed').onchange=e=>{rate=Number(e.target.value);e.target.blur();update()};
 $('#guide').onclick=()=>{guide=!guide;update()};
 $('#sound').onclick=()=>{
@@ -539,7 +600,10 @@ $('#sound').onclick=()=>{
 };
 document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{
  if(mode===el.dataset.mode)return;
- mode=el.dataset.mode;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b===el));
+ mode=el.dataset.mode;
+ const url=new URL(location.href);
+ if(mode==='p5')url.searchParams.set('phase','5');else url.searchParams.delete('phase');
+ history.replaceState(null,'',url);
  newSet('',false)
 });
 function modal(title,content,foot){
@@ -576,10 +640,17 @@ $('#help').onclick=()=>{
  <p><strong>移動</strong>　WASD・矢印キー・クリック・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
  <p>再生速度を「手動」にすると制限時間がなくなり、Space で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
  <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋R では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
+ <h3>P5　最終フェーズ</h3>
+ <p>ぬけまる式の配置を基にした位置取り練習です。タイムライン上部から周回とギミックを選べます。床は練習用の図です。攻撃範囲・判定間隔・LBの受付時間は目安です。ボスの向きは光塵の剣では開始マーカー側、星霊の剣では南に固定し、挑発と軽減は自動で処理します。</p>
+ <p><strong>光塵の剣</strong>　6本の線から2本ずつ帯が走ります。矢印が進行方向です。交差跡に入って3組避けたらボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4で頭割り。</p>
+ <p><strong>パラダイスリゲインド</strong>　第1塔を6時に見ます。光先は右待機、闇先は左待機。ヒラは1塔目、D1・D2は待機側の逆、D3・D4は待機側の塔へ。扇はMTからSTへ交代。扇担当以外の最遠に光、最近に闇の線が付きます。</p>
+ <p><strong>星霊の剣</strong>　左下と右下の直線頭割りはタンク、近接、遠隔、ヒーラーの順で先頭に。残留範囲を避け、先頭で受けた人だけが次から反対の列へ移ります。</p>
+ <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接がゲージの点灯中に F キーかボタンで発動。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後にSpaceで判定します。</p>
+ <p>参考　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
  <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
- <p>接続にはPeerJS CloudとWebRTCを使います。ネットワークによっては別端末と接続できないことがあります。ホストがタブを閉じると終了します。</p>
+ <p>接続方法は通常「自動」で使えます。直接通信が不安定な場合は全員「中継のみ」で作り直してください。ホストがタブを閉じると終了します。</p>
  <h3>ダメ低と被弾記録</h3>
  <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚、またはダメ低中にもう1枚受けると練習が止まります。塔や竜頭などの担当ミスは別に判定します。</p>
  <p>「被弾記録」で場所と原因を確認できます。リセットや被弾した場面への巻き戻しでダメ低は解除され、記録はこのブラウザに直近20件まで残ります。保存できない環境ではページを閉じるまで残ります。</p>
@@ -617,7 +688,8 @@ $('#setup').onclick=()=>{
  const ewOpt=[[-1,'西'],[1,'東']],nsOpt=[[-1,'北'],[1,'南']];
  const song='<h3>光と闇の竜詩</h3>'+box('line','自分の担当',[['yes','線あり・塔'],['no','線なし・扇']])+box('shape','線の形',shapes.map((a,i)=>[i,a]))+box('adjust','扇前の調整',[['yes','あり'],['no','なし']])+box('safe','ウィング安置',ewOpt)+box('tank','宵闇の誘導',[[0,'MT'],[1,'ST']],false);
  const cry='<h3>時間結晶</h3>'+box('effect','自分のデバフ',[[0,'赤ブリザガ'],['rush','赤ブリ・爆走'],['hold','赤ブリ・待機'],[2,'赤エアロガ'],['group','赤風・多人数側'],['solo','赤風・孤独側'],...[4,5,6,7].map(i=>[i,kinds[i]])])+box('purple','紫線',[[-1,'北西・南東'],[1,'北東・南西']])+box('number','自分の青番号',[[1,'① B'],[2,'② 南東'],[3,'③ 南西'],[4,'④ D']])+box('waveX','東西の波の起点',ewOpt)+box('waveY','南北の波の起点',nsOpt);
- modal('パターン設定',box('play','操作モード',[['play','自分で操作'],['demo','お手本再生']],false)+(mode==='all'?box('spawn','開幕の出現側',nsOpt):'')+(mode==='crystal'?'':song)+(mode==='song'?'':cry)+'<p>操作モードだけを切り替えると、同じ配置で練習とお手本を切り替えられます。赤の動きを指定すると紫線は優先順に合わせて決まります。青牙の4人には攻撃番号が自動で付きます。自分の青番号を指定すると、その番号で練習できます。</p>',
+ const finalOpts='<h3>光塵の剣</h3>'+box('cardinal','開始位置',[[2,'北 A'],[3,'東 B'],[0,'南 C'],[1,'西 D']])+box('blade','最初に光る側',[[-1,'左先'],[1,'右先']])+'<h3>パラダイスリゲインド</h3>'+box('firstTower','最初の塔',[[0,'南'],[1,'北西'],[2,'北東']])+box('wing','片翼の順番',[[1,'光 → 闇'],[-1,'闇 → 光']])+box('secondTower','2塔目の位置',[[-1,'第1塔基準・左'],[1,'第1塔基準・右']])+'<p>各周で抽選します。固定した条件は全ての周に適用します。お手本と自分で操作を切り替えると配置を維持できます。</p>';
+ modal('パターン設定',box('play','操作モード',[['play','自分で操作'],['demo','お手本再生']],false)+(mode==='p5'?finalOpts:(mode==='all'?box('spawn','開幕の出現側',nsOpt):'')+(mode==='crystal'?'':song)+(mode==='song'?'':cry)+'<p>操作モードだけを切り替えると、同じ配置で練習とお手本を切り替えられます。赤の動きを指定すると紫線は優先順に合わせて決まります。青牙の4人には攻撃番号が自動で付きます。自分の青番号を指定すると、その番号で練習できます。</p>'),
  '<button class="fine" id="default">初期設定</button><button class="primary" id="apply">適用して再抽選</button>');
  if(net)$('#play').disabled=true;
  const samePattern=()=>[...document.querySelectorAll('[data-param]')].every(sel=>sel.id==='play'||sel.value===opts[sel.id]);
@@ -707,11 +779,19 @@ function judgeGuests(group){
 function roomMessage(key,m){
  if(!net)return;
  if(visitor()){
-   if(m.type==='refuse'){leaveRoom(m.reason);return}
+   if(m.type==='refuse'){
+     const retry=net.room;
+     leaveRoom();openLobby();$('#joinCode').value=retry;$('#joinError').textContent=String(m.reason);return
+   }
    if(m.type==='view')applyView(m);
    return;
  }
  const actor=guests.get(key);
+ if(m.type==='join'&&actor){
+   actor.dir=[0,0];actor.dest=null;lastSend=0;
+   streamView(performance.now(),lastPoses);
+   return;
+ }
  if(m.type==='join'&&!actor){
    const role=chooseSeat(seats(),m.role);
    if(role<0||state!=='ready'){
@@ -719,7 +799,7 @@ function roomMessage(key,m){
      return;
    }
    guests.set(key,newActor(role,botStart[role]));
-   toast(roles[role]+' が参加しました');refreshRoom();lastSend=0;
+   toast(roles[role]+' が参加しました');refreshRoom();lastSend=0;streamView(performance.now(),lastPoses);
    return;
  }
  if(!actor)return;
@@ -731,35 +811,39 @@ function roomMessage(key,m){
    guests.set(key,newActor(m.role,botStart[m.role]));refreshRoom();lastSend=0;return;
  }
  if(m.round!==round||state!=='run'||flight)return;
+ if(m.type==='lb'&&m.idx===idx){issueLB(actor.role);return}
  if(m.type==='guard'&&canProtect(s,elapsed)&&!actor.guard){
    actor.guard=true;actor.until=immunityAfterReturn(s.returnIn-elapsed);
  }else acceptInput(actor,m);
 }
 function streamView(now,poses){
- if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?45:210))return;
+ if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?65:600))return;
  lastSend=now;
- const shared={type:'view',round,mode,jobs,idx,elapsed,beat,rate,lead,state,results,streak,poses,
+ const shared={type:'view',round,mode,jobs,idx,lbUsed,elapsed,beat,rate,lead,state,results,streak,poses,
    taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
- for(const [key,a] of guests){
-   const sent=net.send(key,{...shared,me:a.role,guard:a.guard,guardUntil:a.until,damage:a.damage,returnPoint:a.back,
-     flight:a.flight,dest:a.dest,...(a.sent===round?{}:{data})});
-   if(sent)a.sent=round;
- }
+ const personal=new Map();
+ for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,guardUntil:a.until,damage:a.damage,returnPoint:a.back,
+     flight:a.flight,dest:a.dest});
+ net.sendViews({...shared,data},personal);
 }
 let remoteDown=[],visual=null;
 function applyView(m){
- if(!Number.isInteger(m.me)||!roles[m.me]||!['song','all','crystal'].includes(m.mode)||!['ready','run','pause','fail','done'].includes(m.state))return;
+ if(!Number.isInteger(m.idx)||!Number.isInteger(m.me)||!roles[m.me]||!['song','all','crystal','p5'].includes(m.mode)||!['ready','run','pause','fail','done'].includes(m.state))return;
  if(!Array.isArray(m.poses)||m.poses.length!==8||!m.poses.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.hypot(...p)<150))return;
- if(m.data){
-   mode=m.mode;data=m.data;steps=build(mode,data);round=m.round;
-   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
- }else if(round!==m.round)return;
+ const fresh=!viewKey||round!==m.round||mode!==m.mode;
+ if(fresh){
+   if(!m.data)return;
+   let next;
+   try{next=build(m.mode,m.data)}catch{return}
+   if(!next[m.idx])return;
+   mode=m.mode;data=m.data;steps=next;round=m.round;
+ }
  if(!steps[m.idx])return;
- const change=m.me!==me||idx!==m.idx||m.data;
+ const change=m.me!==me||idx!==m.idx||fresh;
  if(validJobs(m.jobs)&&m.jobs.some((code,i)=>code!==jobs[i]))setJobs(m.jobs);
  const prior=state;
  const oldDamage=damage;
- me=m.me;idx=m.idx;s=steps[idx];state=m.state;elapsed=m.elapsed;beat=m.beat;rate=m.rate;lead=m.lead;
+ me=m.me;lbUsed=m.lbUsed;idx=m.idx;s=steps[idx];state=m.state;elapsed=m.elapsed;beat=m.beat;rate=m.rate;lead=m.lead;
  guard=m.guard;guardUntil=m.guardUntil;flight=m.flight;returnPoint=m.returnPoint;failure=m.failure;damage=m.damage;
  streak=m.streak;results=m.results.map(value=>['good','hurt','bad'].includes(value)?value:'');roster=m.roster;repeatPattern=m.repeatPattern;remoteDown=m.downs;
  live=m.poses[me];dest=m.dest;lastPoses=m.poses;
@@ -769,7 +853,7 @@ function applyView(m){
  if(damage&&!oldDamage)addHit(damage);
  if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
  if(state!=='run')keys.clear();
- const token=JSON.stringify([round,state,me,idx,beat,!!lead,guard,m.taken,roster,rate,remoteDown,jobs]);
+ const token=JSON.stringify([round,state,me,idx,beat,!!lead,guard,lbUsed,m.taken,roster,rate,remoteDown,jobs]);
  if(token!==viewKey){
    viewKey=token;$('#speed').value=String(rate);update();
    if(change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
@@ -783,7 +867,7 @@ function drawGuest(now){
  const target=state!=='done'&&!flight;
  render({preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
    guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show:target&&guide,
-   inside:!assess(s,live,me,guard,s.id==='place'?1:beat)});
+   inside:!assess(s,live,me,guard,s.id==='place'?1:beat,undefined,s.p5?lastPoses:undefined)});
 }
 function dropped(key){
  if(visitor()){leaveRoom('ホストとの接続が終了しました');return}
@@ -805,18 +889,19 @@ function roomControls(){
  $('#room').classList.toggle('on',!!net);
  $('#partyLabel').textContent=net?occupied.length+'/8':'';
  $('#jobSetup').disabled=!!net&&(state!=='ready'||!occupied.includes(me));
- for(const b of document.querySelectorAll('[data-mode],#speed,#roll,#reset,#setup,#list button'))b.disabled=other;
+ for(const b of document.querySelectorAll('[data-mode],#speed,#roll,#reset,#setup,#chapter,#list button'))b.disabled=other;
  $('#speed option[value="0"]').disabled=!!net;
  btn.disabled=other;
  if(other)btn.innerHTML=icon('group')+(state==='run'?'ホストと同期中':state==='fail'?'ホストの再挑戦待ち':'ホストの操作待ち');
  if(net)$('#spaceLabel').textContent=other?'ホストが進行':'開始 / 停止';
  if(!roomOpen||!dialog.open||!net||!$('#roomSeats'))return;
  $('#roomStatus').textContent=networkNote;
+ $('#toBoard').disabled=other&&!viewKey;
  $('#roomCount').textContent=occupied.length+' / 8人';
  $('#roomSeats').innerHTML=roles.map((r,i)=>{
    const busy=occupied.includes(i),self=i===me;
    const label=busy?(i===occupied[0]?(self?'自分・ホスト':'ホスト'):self?'自分':'参加中'):'NPC';
-   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+shortName(jobs[i])+'</span><small>'+label+'</small></button>'
+   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'||(other&&!viewKey)?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+shortName(jobs[i])+'</span><small>'+label+'</small></button>'
  }).join('');
 }
 function leaveRoom(msg){
@@ -830,7 +915,7 @@ function openLobby(){
  roomOpen=true;
  if(!net){
    modal('パーティ練習',
-     '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">接続にはPeerJS CloudとWebRTCを使用します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
+     '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><div class="transport"><label for="roomTransport">接続方法</label><div class="select"><select id="roomTransport"><option value="auto">自動</option><option value="relay">中継のみ</option><option value="rtc">直接通信のみ</option></select></div></div><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">自動では同じブラウザー内、暗号化中継（itty.ws）、直接通信（PeerJS Cloud）の順に試します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
      '<button class="primary" id="makeRoom">ルームを作成</button>');
    const field=$('#joinCode');
    if(validCode(roomCode(location.hash)))field.value=roomCode(location.hash);
@@ -852,22 +937,26 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5':'')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };
  roomControls();
 }
-function startRoom(code){
+function startRoom(code,transport=$('#roomTransport')?.value||'auto'){
  dialog.close();demo=false;
  rate=rate||1;$('#speed').value=String(rate);
  newSet('',false);
  networkNote=code?'ホストに接続中…':'オンライン接続を準備中…';
- net=connectRoom({code,role:me,receive:roomMessage,drop:dropped,status:(note,failed)=>{
+ net=connectRoom({code,transport,role:me,receive:roomMessage,drop:dropped,status:(note,failed)=>{
+    if(note!==networkNote&&visitor()&&viewKey){
+      if(note.includes('再接続中'))keys.clear();
+      if(!dialog.open)toast(note);
+    }
     networkNote=note;
     if(failed&&visitor()){
       const retry=net.room;
-      leaveRoom();openLobby();$('#joinCode').value=retry;$('#joinError').textContent=note;
+      leaveRoom();openLobby();$('#roomTransport').value=transport;$('#joinCode').value=retry;$('#joinError').textContent=note;
       return;
     }
     if($('#roomStatus'))$('#roomStatus').textContent=note;
