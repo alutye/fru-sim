@@ -40,9 +40,9 @@ function isolateEmblem(ctx,code){
    if(alpha){
      // Lift the shadows of the brass so thin strokes stay readable on the floor.
      const light=Math.max(0,Math.min(1,(rgba[i+1]-55)/177));
-     rgba[i]=Math.min(255,195+light*97);
-     rgba[i+1]=141+light*105;
-     rgba[i+2]=66+light*131;
+     rgba[i]=Math.min(255,237+light*63);
+     rgba[i+1]=198+light*55;
+     rgba[i+2]=118+light*107;
    }
  }
  ctx.putImageData(pixels,0,0);

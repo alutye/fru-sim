@@ -1,7 +1,7 @@
 import {marking,orbVisible,wingIndex} from './practice.js?v=14';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
         coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=14';
-import {jobArt} from './pins.js?v=21';
+import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
 export function setJobIcons(ids){
@@ -500,8 +500,14 @@ function paintActor(p,id,self,liquid,miss,protectedNow){
  const code=partyJobs[id],img=code&&jobArt(code).image;
  if(img?.getContext||img?.complete&&img.naturalWidth){
    const side=2.32*r;
-   glow(self?gold:'#020618',self?1.75:1.4);
-   g.drawImage(img,-side/2,-side/2,side,side);
+   // Bloom follows only the transparent symbol. Cache the layered light
+   // with the actor, so the moving party never blurs the live scene.
+   const aura=id<2?'#248aff':id<4?'#00e794':'#ff2649';
+   const stamp=()=>g.drawImage(img,-side/2,-side/2,side,side);
+   glow('#040519',1.4);stamp();
+   glow(aura,self?4.7:3.7);stamp();stamp();
+   glow(aura,1.55);stamp();stamp();
+   glow('#fff5c8',.42);stamp();
    unglow();
    if(partyJobs.indexOf(code)!==partyJobs.lastIndexOf(code)){
      g.beginPath();g.roundRect(-9,1.6,8.5,5.4,1.3);fill('#08152b');stroke(edge,.36);
