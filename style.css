@@ -513,3 +513,22 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
  .board:has(#exaDir:not([hidden])) #mini .status{display:none}
 }
 @media(max-width:1160px){.hints>.zoomInfo{display:none}}
+#autoRunState:not([hidden]){position:absolute;bottom:1.3%;left:1%;pointer-events:none;font-size:12px;color:var(--mint);padding:4px 9px;border:1px solid #65e2cf66;background:#061826ec;border-radius:7px}
+.board:has(#akhCast:not([hidden])) #autoRunState{bottom:42px}
+#sprint:not([hidden]),#protect:not([hidden]){display:inline-flex;align-items:center;gap:7px;padding:3px 9px 3px 4px}
+#sprint img,#protectIcon{border-radius:5px;flex:none}
+#sprint:disabled img,#protect:disabled img{filter:saturate(.55)}
+@container(max-width:620px){
+ #sprint:not([hidden]),#protect:not([hidden]){padding:3px 6px 3px 3px;gap:4px}
+ #sprint img,#protectIcon{height:24px;width:24px}
+ #sprint{top:32px}
+ .board:has(#sprint:not([hidden])) #damage{top:66px}
+}
+@container(max-width:380px){
+ #shield:not([hidden]){gap:3px;padding:3px}
+ #protect,#returnClock{font-size:11px}
+ #returnClock{gap:2px;padding:0}
+ #returnSec{font-size:16px}
+ #akhCast:not([hidden]){bottom:38px}
+ .board:has(#akhCast:not([hidden])) #autoRunState{bottom:67px}
+}

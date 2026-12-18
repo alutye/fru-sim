@@ -1,11 +1,11 @@
 import {padReader} from './gamepad.js?v=30';
-import {createCamera} from './camera.js?v=30';
+import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=31';
 import {lbOpen,bladeSpeed,bladeClock,faceParty} from './p5.js?v=30';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
 import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=30';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=30';
+import {resize,render,setJobIcons} from './draw.js?v=31';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=19';
 import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=30';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
@@ -127,7 +127,29 @@ function ready(at=0,run=false,keep=false){
  if(s.back)flight=wingPath(live,data.c,guardUntil);
  stageActors(retryReturn);toast('');update();
 }
-function resetMotion(){keys.clear();dest=null}
+let mouseForward=false,autoRun=false;
+function stopMouse(){
+ mouseForward=false;autoRun=false;$('#autoRunState').hidden=true;
+}
+function clearInput(){keys.clear();stopMouse()}
+function resetMotion(){clearInput();dest=null}
+function runMouse(next){
+ if(next===false){
+   if(mouseForward){mouseForward=false;sendKeys()}
+   return;
+ }
+ if(dialog.open||demo||flight||awaitingParty)return;
+ if(state==='ready'&&!visitor())action();
+ if(state!=='run')return;
+ dest=null;
+ if(next==='toggle'){
+   autoRun=!autoRun;
+   $('#autoRunState').hidden=!autoRun;
+ }else{
+   stopMouse();mouseForward=true;
+ }
+ sendKeys();
+}
 function newSet(msg,roll=true,keep=false){
  if(roll)data=generate(opts,me);
  steps=build(mode,data);resetRun();ready(0,false,keep);
@@ -182,7 +204,7 @@ function clockText(){
    sprint.disabled=sprintEnd!==null;
    const left=sprintEnd-clock;
    const label=sprintEnd===null?'スプリント [Shift]':left>0?'スプリント '+Math.ceil(left)+'秒':'使用済み';
-   if(sprint.textContent!==label)sprint.textContent=label;
+   if($('#sprintLabel').textContent!==label)$('#sprintLabel').textContent=label;
  }
  cast.hidden=!s.lines||clock<19||!!lead;
  if(!cast.hidden){
@@ -381,7 +403,11 @@ function update(){
  $('#shield').hidden=(!s.returnIn&&s.wave?.axis!==1)||done;
  $('#returnLabel').textContent=s.returnIn?'リターンまで':'リターン設置まで';
  $('#protect').hidden=!s.skill||demo||miss;
- $('#protect').textContent=guard?'発動済み':protectName()+'  [ F ]';
+ const art=protectName()==='堅実魔'?'surecast':'arms-length';
+ const src='./status/'+art+'.png';
+ if($('#protectIcon').getAttribute('src')!==src)$('#protectIcon').src=src;
+ $('#protect').title=protectName()+' [F]';
+ $('#protectLabel').textContent=guard?'発動済み':protectName()+'  [ F ]';
  $('#protect').disabled=guard;
  $('#guide').setAttribute('aria-checked',guide);
  $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>['cardinal','blade','source','firstTower','wing','secondTower'].includes(k)===!!s.p5&&opts[k]!==defaults[k])?'条件を変更':'パターン設定';
@@ -413,9 +439,9 @@ function action(){
  last=performance.now();state='run';update();ping(560)
 }
 function pause(){
- if(visitor()){keys.clear();input({type:'stop'});return}
+ if(visitor()){clearInput();input({type:'stop'});return}
  if(state==='run'){
-   state='pause';keys.clear();
+   state='pause';clearInput();
    for(const a of guests.values())a.dir=[0,0];
    update();
  }
@@ -494,7 +520,7 @@ function activate(){
  if(visitor()){if(canProtect(s,elapsed)&&state==='run')input({type:'guard'});return}
  if(!s.skill||state!=='run'||guard||demo)return;
  if(!canProtect(s,elapsed)){toast('リターン残り2秒から使用できます');return}
- guard=true;guardUntil=immunityAfterReturn(s.returnIn-elapsed);toast('');$('#protect').textContent='発動済み';clockText();ping(960)
+ guard=true;guardUntil=immunityAfterReturn(s.returnIn-elapsed);toast('');$('#protectLabel').textContent='発動済み';clockText();ping(960)
 }
 function bounded(p){
  const d=Math.hypot(...p);return d>98?[p[0]*98/d,p[1]*98/d]:p
@@ -504,6 +530,7 @@ const readPad=padReader();
 let analog=[0,0],padConnected=false,padStatus='',padDrift=false;
 let lastDir=[0,0],sentAt=0,controllerBlocked=false;
 function direction(){
+ if(mouseForward||autoRun)return camera.forward;
  if(!keys.size)return camera.dir(...analog);
  let x=0,y=0;
  keys.forEach(key=>{x+=keyMap[key][0];y+=keyMap[key][1]});
@@ -524,8 +551,8 @@ function controller(now){
    else if(active&&status)toast(status);
    padConnected=pad.connected;
  }
- if(pad.reset)camera.view.reset();
- if(pad.focus&&live)camera.view.anchor(live,[0,0]);
+ if(pad.reset)camera.reset();
+ if(pad.focus&&live)camera.focus(live);
  if(pad.yaw)camera.view.spin(pad.yaw);
  if(pad.zoom!==1)camera.view.scale(pad.zoom);
  if(pad.go)action();
@@ -534,6 +561,7 @@ function controller(now){
  if(pad.sprint)activateSprint();
  const moved=pad.dir.some(Boolean);
  if(!demo&&!flight&&!awaitingParty&&!padDrift&&moved&&state==='ready'&&!visitor())action();
+ if(moved&&!padDrift)stopMouse();
  padDrift=moved;
  analog=state==='run'&&!demo&&!flight&&!awaitingParty?pad.dir:[0,0];
  if(visitor()&&state==='run'){
@@ -632,14 +660,14 @@ function frame(now){
    advanceSegment(dt);
    budget-=dt;
  }
- if(state==='run'||now-lastRender>30){
+ if(state==='run'||camera.dragging||now-lastRender>30){
   const q=elapsed/s.sec;
   const poses=botStart.map((p,i)=>botPose(p,i,q));
   lastPoses=poses;streamView(now,poses);
   const target=state!=='done'&&!flight;
   const show=target&&(guide||demo);
   const inside=!assess(s,live,me,guard,s.id==='place'?1:beat,undefined,s.p5?poses:undefined);
-  render({camera:camera.begin(),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show,inside});
+  render({camera:camera.begin(live),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show,inside});
   lastRender=now;
  }
  requestAnimationFrame(frame)
@@ -648,18 +676,19 @@ function moveTo(e){
  if(flight&&state==='ready'&&!dialog.open){action();return}
  if(demo||flight||awaitingParty||dialog.open||state==='pause'||state==='done'||state==='fail')return;
  const p=camera.world(e);if(!p||Math.hypot(...p)>108)return;
+ stopMouse();
  if(visitor()){if(state==='run')input({type:'move',dest:bounded(p)});return}
  if(state==='ready')action();
  if(rate)dest=bounded(p);else{live=bounded(p);dest=null;pickUp(live)}
 }
-camera.controls(moveTo);
+camera.controls(moveTo,runMouse);
 document.addEventListener('keydown',e=>{
  if(dialog.open||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.target.tagName==='SELECT'&&['Space','ArrowDown','ArrowUp'].includes(e.code))return;
  if(keyMap[e.code]){
    e.preventDefault();if(demo||flight||awaitingParty)return;
    if(state==='ready')action();
-   if(state==='run'&&!keys.has(e.code)){keys.add(e.code);sendKeys()}
+   if(state==='run'&&!keys.has(e.code)){stopMouse();keys.add(e.code);sendKeys()}
    return
  }
  if(e.repeat)return;
@@ -670,7 +699,7 @@ document.addEventListener('keydown',e=>{
  if(e.code==='Escape')pause()
 });
 document.addEventListener('keyup',e=>{if(keys.delete(e.code))sendKeys()});
-window.addEventListener('blur',()=>{analog=[0,0];lastDir=[0,0];if(!net||visitor())pause();else keys.clear()});
+window.addEventListener('blur',()=>{analog=[0,0];lastDir=[0,0];if(!net||visitor())pause();else clearInput()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 $('#members').onclick=e=>{const b=e.target.closest('[data-role]');if(b)chooseRole(Number(b.dataset.role))};
 list.onclick=e=>{if(visitor())return;const b=e.target.closest('[data-jump]');if(b){streak=0;ready(Number(b.dataset.jump))}};
@@ -714,22 +743,47 @@ function showHistory(){
  }
 }
 $('#damage').onclick=$('#history').onclick=showHistory;
+$('#mouseSettings').onclick=()=>{
+ const row=(title,id,options)=>'<div class="pref"><label for="'+id+'">'+title+'</label><div class="select"><select id="'+id+'">'+
+   options.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select></div></div>';
+ modal('マウス設定',`
+ <p>左ドラッグで視点だけを回し、右ドラッグで自分の向きも変えます。左右同時押しで前進し、ホイールクリックでオートランを切り替えます。</p>
+ ${row('回転方法','mouseMode',[[0,'左右に動かす'],[1,'円を描く']])}
+ ${row('回転感度','mouseSpeed',sensitivitySteps.map(n=>[n,n+'%']))}
+ ${row('回転方向','mouseInvert',[[0,'標準'],[1,'反転']])}
+ ${row('左クリックで移動','mouseClick',[[0,'オフ'],[1,'オン']])}
+ <p>円を描く場合は、盤面の中心を囲むようにドラッグしてください。設定はこのブラウザーに保存されます。</p>`,
+ '<button id="defaultMouse" class="fine">初期設定に戻す</button><button class="primary" id="saveMouse">保存</button>');
+ function fill({speed,invert,circular,clickMove}){
+   $('#mouseSpeed').value=speed;$('#mouseInvert').value=+invert;
+   $('#mouseMode').value=+circular;$('#mouseClick').value=+clickMove;
+ }
+ fill(camera.settings);
+ $('#defaultMouse').onclick=()=>fill(mouseDefaults);
+ $('#saveMouse').onclick=()=>{
+   camera.configure({speed:Number($('#mouseSpeed').value),invert:$('#mouseInvert').value==='1',
+     circular:$('#mouseMode').value==='1',clickMove:$('#mouseClick').value==='1'});
+   dialog.close();
+ };
+};
 $('#help').onclick=()=>{
  modal('練習のしかた',`
  <h3>視点と移動</h3>
- <p>右ドラッグまたは Q・E で回転。ホイールで拡大縮小し、中央ボタンドラッグか Shift＋右ドラッグで表示位置を移動します。C か方位ボタンで北を上に戻して全体を表示します。タッチは2本指で回転・拡大縮小・平行移動ができます。ルーム内でも視点は各自で操作できます。</p>
+ <p>左ドラッグは視点だけ、右ドラッグは自分の向きと視点を回します。金色の矢印が自分の向きです。左右同時押しで前進。ホイールクリックでオートランを開始し、もう一度押すか移動キーで解除します。</p>
+ <p>ホイールでズーム、中央ボタンドラッグで表示位置を移動。Q・E でも視点を回せます。C か方位ボタンで北を上に戻し、全体を表示します。盤面の「マウス設定」で感度、反転、円を描く回転、左クリック移動を変更できます。視点は各自で操作できます。</p>
+ <p>タッチ操作ではタップで移動し、2本指で回転・拡大縮小・平行移動ができます。</p>
  <p>光塵の剣では、上部に基準点へ向かう2本の発生方向が出ます。上下左右は現在の画面が基準です。矢印は帯の進む方向を示します。</p>
  <h3>コントローラー</h3>
  <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティック・十字キーで移動、右スティックの左右で回転。L1・R1 で縮小・拡大、L3 で自分を中央に、R3 で北向きに戻せます。</p>
  <p>× / A または OPTIONS / Menu で開始・一時停止・手動判定。○ / B で一時停止。□ / X でアムレン・堅実魔・LB3。△ / Y で光塵の剣中のスプリント。ルームではホストが進行を操作します。</p>
- <h3>金色の三角が付いているのが自分です</h3>
- <p>パーティから担当を選択し、「練習開始」または盤面をクリック。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
+ <h3>金色の矢印が付いているのが自分です</h3>
+ <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは待機中に自分のジョブを変更でき、ホストはNPCも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
  <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
  <h3>操作</h3>
- <p><strong>移動</strong>　WASD・矢印キー・クリック・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
+ <p><strong>移動</strong>　WASD・矢印キー・左右同時押し・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
  <p>再生速度を「手動」にすると制限時間がなくなり、Space で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
  <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋R では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
  <h3>P5　最終フェーズ</h3>
@@ -950,7 +1004,7 @@ function applyView(m){
  marks.taken=new Set(m.taken);
  if(damage&&!oldDamage)addHit(damage);
  if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
- if(state!=='run')keys.clear();
+ if(state!=='run'||flight||fresh)clearInput();
  const token=JSON.stringify([round,state,me,idx,beat,!!lead,guard,lbUsed,m.taken,roster,rate,remoteDown,jobs]);
  if(token!==viewKey){
    viewKey=token;$('#speed').value=String(rate);update();
@@ -963,7 +1017,7 @@ function drawGuest(now){
  const f=Math.min(1,Math.max(0,(now-last)/45));last=now;
  visual=lastPoses.map((p,i)=>mix(visual[i],p,f));
  const target=state!=='done'&&!flight;
- render({camera:camera.begin(),preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
+ render({camera:camera.begin(visual[me]),preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
    guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show:target&&guide,
    inside:!assess(s,live,me,guard,s.id==='place'?1:beat,undefined,s.p5?lastPoses:undefined)});
 }
@@ -1048,7 +1102,7 @@ function startRoom(code,transport=$('#roomTransport')?.value||'auto'){
  networkNote=code?'ホストに接続中…':'オンライン接続を準備中…';
  net=connectRoom({code,transport,role:me,receive:roomMessage,drop:dropped,status:(note,failed)=>{
     if(note!==networkNote&&visitor()&&viewKey){
-      if(note.includes('再接続中'))keys.clear();
+      if(note.includes('再接続中'))clearInput();
       if(!dialog.open)toast(note);
     }
     networkNote=note;

@@ -1,4 +1,4 @@
-import {turn} from './camera.js?v=30';
+import {turn} from './camera.js?v=31';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=30';
 import {marking,orbVisible,wingIndex} from './practice.js?v=30';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
@@ -15,7 +15,7 @@ export function setJobIcons(ids){
 const floorArt=document.getElementById('floor-art'),lastArt=document.getElementById('floor-p5');
 const TAU=Math.PI*2,rad=(r,a)=>[Math.cos(a)*r,Math.sin(a)*r];
 const paper=document.getElementById('floor'),space=document.getElementById('space'),game=document.getElementById('game');
-let g,scale=1,yaw=0,smallParty=false,liveCanvas=null,lastFloor='';
+let g,scale=1,yaw=0,playerHeading=0,smallParty=false,liveCanvas=null,lastFloor='';
 const colors=['#ff7a83','#ff8386','#ffcf61','#f6d06a','#78bcff','#71bdff','#ce98fc','#cb99ff'];
 let seed=215;
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
@@ -527,6 +527,13 @@ function actor(p,id,self,miss,protectedNow){
  if(smallParty&&!self){g.scale(.67,.67);g.globalAlpha=.68}
  if(smallParty&&self){g.scale(.83,.83);circle([0,0],.85,'#ffe79e')}
  g.drawImage(image,-w/2,-w/2,w,w);
+ // Keep the glyph upright. Only the local heading arrow turns with the player.
+ if(self){
+   g.rotate(playerHeading-yaw);
+   const gold=miss?'#ff886e':'#ffda84';
+   glow(gold,1.65);
+   poly([[0,-14.5],[-3.65,-8.6],[0,-9.7],[3.65,-8.6]],gold,'#2b2108',.38);unglow();
+ }
  g.restore();
 }
 function paintActor(p,id,self,miss,protectedNow){
@@ -534,11 +541,6 @@ function paintActor(p,id,self,miss,protectedNow){
  const [edge,high,low]=id<2?['#94caff','#397fe1','#113570']:id<4?['#88f3c4','#2aab81','#0b553f']:['#ffa0a2','#d65367','#82243d'];
  g.save();g.translate(...p);
  if(!partyJobs[id]){glow('#000716',2.25);circle([0,0],r+.55,'#020b17');unglow()}
- const gold=miss?'#ff886e':'#ffda84';
- if(self){
-   glow(gold,1.65);
-   poly([[0,-8.4],[-3.35,-13.3],[3.35,-13.3]],gold,'#2b2108',.33);unglow();
- }
  const code=partyJobs[id],img=code&&jobArt(code).image;
  if(img?.getContext||img?.complete&&img.naturalWidth){
    const side=2.32*r;
@@ -636,7 +638,7 @@ export function render(v){
  const {s,data,me,poses,idx,time,miss,show,dest,inside,guard}=v;
  if(finalPhase!==!!s.p5){finalPhase=!!s.p5;repaintField()}
  liveCanvas=g;
- yaw=v.camera?.yaw||0;smallParty=!!s.lines&&!v.preparing;
+ yaw=v.camera?.yaw||0;playerHeading=v.camera?.heading??yaw;smallParty=!!s.lines&&!v.preparing;
  const z=v.camera?.zoom||1,[cx,cy]=v.camera?.center||[0,0];
  const transform='rotate('+(-yaw)+'rad) scale('+z+') translate('+(-cx*100/232)+'%,'+(-cy*100/232)+'%)';
  if(paper.style&&lastFloor!==transform){lastFloor=transform;paper.style.transform=transform}
