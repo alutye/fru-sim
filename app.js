@@ -1,7 +1,8 @@
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=14';
 import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=14';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,fromPointer} from './draw.js?v=14';
+import {resize,render,fromPointer,setJobIcons} from './draw.js?v=16';
+import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=16';
 import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=14';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=14';
 const $=s=>document.querySelector(s);
@@ -187,15 +188,26 @@ function badge(i,active){
  // Attack markers belong on the arena and in the personal prompt.
  return '<span class="effects">'+pictures+'</span>'
 }
-// Same seat order as roles. The two thin gauges are sample HUD values only.
-const jobs=[
- ['drk','暗黒騎士','暗黒',192340],['gnb','ガンブレイカー','ガンブレ',191880],
- ['ast','占星術師','占星',128430],['sch','学者','学者',129210],
- ['mnk','モンク','モンク',146250],['drg','竜騎士','竜騎士',148920],
- ['dnc','踊り子','踊り子',136480],['smn','召喚士','召喚士',130380]
-];
-function jobIcon(i,numbered=false){
- const [id,title]=jobs[i];
+// Fixed gauge samples. Job choices do not modify any mechanic or hitbox.
+const sampleHP=[192340,191880,128430,129210,146250,148920,136480,130380];
+const settingsKey='eden-p4-jobs-v1';
+let localJobs=defaultJobs.slice();
+try{
+ const saved=JSON.parse(localStorage.getItem(settingsKey));
+ if(validJobs(saved))localJobs=saved;
+}catch{}
+let jobs=localJobs.slice();
+setJobIcons(jobs);
+function setJobs(ids,persist=false){
+ if(!validJobs(ids))return;
+ jobs=ids.slice();setJobIcons(jobs);
+ if(persist){
+   localJobs=jobs.slice();
+   try{localStorage.setItem(settingsKey,JSON.stringify(localJobs))}catch{}
+ }
+}
+function jobIcon(i,numbered=false,id=jobs[i]){
+ const title=jobName(id);
  return '<span class="job" title="'+title+'"><img src="./jobs/'+id+'.png" alt="'+title+'" width="32" height="32">'+(numbered?'<em aria-hidden="true">'+(i+1)+'</em>':'')+'</span>';
 }
 function members(){
@@ -207,7 +219,7 @@ function members(){
  $('#mini').innerHTML='<b>'+roles[me]+'</b><div class="status">'+badge(me,active[me])+'</div>'+mate;
  $('#members').innerHTML=roles.map((r,i)=>{
   const type=i<2?'tank':i<4?'heal':'dps';
-  const [,name,short,hp]=jobs[i],k=data.c.order.indexOf(i);
+  const name=jobName(jobs[i]),short=shortName(jobs[i]),hp=sampleHP[i],k=data.c.order.indexOf(i);
   const isDown=i===me?!!damage:visitor()?remoteDown.includes(i):!!occupant(i)?.damage;
   const mark=isDown?'<span class="down" title="与ダメージ低下">↓低</span>':i===me?'<span class="you">自分</span>':human.includes(i)?'<span class="partyDot" title="参加者">●</span>':'';
   const caption=showEffects&&(guide||demo)?'<span class="assignment '+(k>=4?'blue':'red')+'">'+kinds[k].replace('ション','')+'</span>':'';
@@ -240,7 +252,7 @@ function neutral(){
  if(id==='clocks')return 'デバフと紫線から立ち位置を判断。赤は優先順、青は番号を確認。';
  return '移動先の点と円が目安です。判定までに担当の処理をしてください。';
 }
-const protectName=()=>[2,3,7].includes(me)?'堅実魔':'アームズレングス';
+const protectName=()=>guardName(jobs[me]);
 function hint(){
  if(lead){
    const what=s.id==='chain'?'線とウォタガ':s.id==='clocks'?'デバフと攻撃番号':'最初の誘導位置';
@@ -556,6 +568,7 @@ $('#help').onclick=()=>{
  <p>パーティから担当を選択し、「練習開始」または盤面をクリック。ソロではほかの7人が自動で動きます。上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
+ <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは待機中に自分のジョブを変更でき、ホストはNPCも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。</p>
  <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
  <h3>操作</h3>
  <p><strong>移動</strong>　WASD・矢印キー・クリック・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
@@ -708,6 +721,10 @@ function roomMessage(key,m){
    return;
  }
  if(!actor)return;
+ if(m.type==='job'&&state==='ready'&&actor.role===m.role&&allowedJob(actor.role,m.code)){
+   const next=jobs.slice();next[actor.role]=m.code;setJobs(next);
+   refreshRoom();lastSend=0;return;
+ }
  if(m.type==='seat'&&state==='ready'&&chooseSeat(seats(),m.role)===m.role){
    guests.set(key,newActor(m.role,botStart[m.role]));refreshRoom();lastSend=0;return;
  }
@@ -719,7 +736,7 @@ function roomMessage(key,m){
 function streamView(now,poses){
  if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?45:210))return;
  lastSend=now;
- const shared={type:'view',round,mode,idx,elapsed,beat,rate,lead,state,results,streak,poses,
+ const shared={type:'view',round,mode,jobs,idx,elapsed,beat,rate,lead,state,results,streak,poses,
    taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  for(const [key,a] of guests){
    const sent=net.send(key,{...shared,me:a.role,guard:a.guard,guardUntil:a.until,damage:a.damage,returnPoint:a.back,
@@ -737,6 +754,7 @@ function applyView(m){
  }else if(round!==m.round)return;
  if(!steps[m.idx])return;
  const change=m.me!==me||idx!==m.idx||m.data;
+ if(validJobs(m.jobs)&&m.jobs.some((code,i)=>code!==jobs[i]))setJobs(m.jobs);
  const prior=state;
  const oldDamage=damage;
  me=m.me;idx=m.idx;s=steps[idx];state=m.state;elapsed=m.elapsed;beat=m.beat;rate=m.rate;lead=m.lead;
@@ -749,7 +767,7 @@ function applyView(m){
  if(damage&&!oldDamage)addHit(damage);
  if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
  if(state!=='run')keys.clear();
- const token=JSON.stringify([round,state,me,idx,beat,!!lead,guard,m.taken,roster,rate,remoteDown]);
+ const token=JSON.stringify([round,state,me,idx,beat,!!lead,guard,m.taken,roster,rate,remoteDown,jobs]);
  if(token!==viewKey){
    viewKey=token;$('#speed').value=String(rate);update();
    if(change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
@@ -783,7 +801,8 @@ function roomControls(){
  const other=visitor(),occupied=seats();
  $('#room span').textContent=net?'ルーム '+occupied.length+'/8':'ルーム';
  $('#room').classList.toggle('on',!!net);
- $('#partyLabel').textContent=net?'参加 '+occupied.length+' / 8':'選択で交代';
+ $('#partyLabel').textContent=net?occupied.length+'/8':'';
+ $('#jobSetup').disabled=!!net&&(state!=='ready'||!occupied.includes(me));
  for(const b of document.querySelectorAll('[data-mode],#speed,#roll,#reset,#setup,#list button'))b.disabled=other;
  $('#speed option[value="0"]').disabled=!!net;
  btn.disabled=other;
@@ -795,11 +814,11 @@ function roomControls(){
  $('#roomSeats').innerHTML=roles.map((r,i)=>{
    const busy=occupied.includes(i),self=i===me;
    const label=busy?(i===occupied[0]?(self?'自分・ホスト':'ホスト'):self?'自分':'参加中'):'NPC';
-   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+jobs[i][2]+'</span><small>'+label+'</small></button>'
+   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+shortName(jobs[i])+'</span><small>'+label+'</small></button>'
  }).join('');
 }
 function leaveRoom(msg){
- const wasHost=net?.host;
+ const wasHost=net?.host;setJobs(localJobs);
  net?.close();net=null;guests.clear();roster=[];viewKey='';visual=null;remoteDown=[];roomOpen=false;
  if(dialog.open)dialog.close();
  if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search);
@@ -862,6 +881,38 @@ function sendKeys(){
 window.addEventListener('pagehide',()=>net?.close());
 dialog.addEventListener('close',()=>{if(!dialog.open)roomOpen=false});
 $('#room').onclick=openLobby;
+$('#jobSetup').onclick=()=>{
+ if(net&&state!=='ready')return;
+ const self=me,guest=visitor(),draft=jobs.slice();
+ const canEdit=i=>!net||i===self||(!guest&&!occupant(i));
+ const rows=roles.map((role,i)=>{
+   const groups=choices(i).map(([title,ids])=>'<optgroup label="'+title+'">'+ids.map(code=>
+     '<option value="'+code+'" '+(draft[i]===code?'selected':'')+'>'+jobName(code)+'</option>').join('')+'</optgroup>').join('');
+   return '<label class="jobRow '+(i<2?'tank':i<4?'heal':'dps')+'"><span class="jobPreview">'+jobIcon(i)+'</span><b>'+role+'</b><span class="select"><select aria-label="'+role+' のジョブ" data-slot="'+i+'" '+(canEdit(i)?'':'disabled')+'>'+groups+'</select></span></label>';
+ }).join('');
+ const note=guest?'自分のジョブを選んでください。':net?'自分とNPCのジョブを変更できます。':'選んだ編成はこのブラウザーに保存されます。';
+ modal('ジョブ変更','<p class="smallNote">'+note+'</p><div id="jobRows">'+rows+'</div>',
+   '<button class="fine" id="resetJobs">初期編成に戻す</button><button class="primary" id="saveJobs">反映する</button>');
+ const controls=Array.from(document.querySelectorAll('[data-slot]'));
+ function preview(el,code){
+   const i=Number(el.dataset.slot);
+   if(!allowedJob(i,code))return;
+   el.value=draft[i]=code;
+   el.closest('.jobRow').querySelector('.jobPreview').innerHTML=jobIcon(i,false,code);
+ }
+ for(const el of controls)el.onchange=()=>preview(el,el.value);
+ $('#resetJobs').onclick=()=>controls.forEach((el,i)=>{if(!el.disabled)preview(el,defaultJobs[i])});
+ $('#saveJobs').onclick=()=>{
+   dialog.close();
+   if(net&&(state!=='ready'||me!==self))return;
+   if(guest){
+     input({type:'job',role:self,code:draft[self]});
+   }else{
+     const next=jobs.map((old,i)=>canEdit(i)&&!controls[i].disabled?draft[i]:old);
+     setJobs(next,!net);update();lastSend=0;
+   }
+ };
+};
 
 let handler;
 window.addEventListener('resize',()=>{clearTimeout(handler);handler=setTimeout(resize,140)});

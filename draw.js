@@ -1,7 +1,20 @@
 import {marking,orbVisible,wingIndex} from './practice.js?v=14';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
         coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=14';
-const sprites=new Map();
+const sprites=new Map(), jobImages=new Map();
+let partyJobs=[];
+export function setJobIcons(ids){
+ if(partyJobs.length===ids.length&&ids.every((code,i)=>code===partyJobs[i]))return;
+ partyJobs=ids.slice();
+ sprites.clear();
+ for(const code of ids){
+   if(jobImages.has(code))continue;
+   const img=new Image();
+   jobImages.set(code,img);
+   img.onload=()=>sprites.clear();
+   img.src='./jobs/'+code+'.png';
+ }
+}
 const floorArt=document.getElementById('floor-art');
 const waterArt=document.getElementById('water-art');
 if(!waterArt.complete)waterArt.addEventListener('load',()=>sprites.clear(),{once:true});
@@ -489,10 +502,20 @@ function paintActor(p,id,self,liquid,miss,protectedNow){
    glow(gold,2.4);circle([0,0],r+1.56,null,gold,.91);unglow();
    poly([[0,-10.15],[-2.95,-14.25],[2.95,-14.25]],gold,'#2b2108',.33);
  }
- circle([0,0],r,gradient(-1.7,-3,10,[0,high],[1,low]),edge,.56);
- circle([0,0],r-.8,null,'#f5faff66',.21,.98*Math.PI,1.8*Math.PI);
+ const code=partyJobs[id],img=jobImages.get(code);
+ if(img?.complete&&img.naturalWidth){
+   // Leave the PNG's gold frame intact, including the transparent outer pad.
+   const side=2.36*r;
+   g.drawImage(img,-side/2,-side/2,side,side);
+   if(partyJobs.indexOf(code)!==partyJobs.lastIndexOf(code)){
+     g.beginPath();g.roundRect(-9,1.6,8.5,5.4,1.3);fill('#08152b');stroke(edge,.36);
+     text(roles[id],[-4.75,4.35],3.69,'#fff');
+   }
+ }else{
+   circle([0,0],r,gradient(-1.7,-3,10,[0,high],[1,low]),edge,.56);
+   glow('#000c27',1);text(roles[id],[0,0],self?5.65:5.1,'#fff');unglow();
+ }
  if(protectedNow)ring([0,0],9.5,'#8bfaff');
- glow('#000c27',1);text(roles[id],[0,0],self?5.65:5.1,'#fff');unglow();
  if(liquid){
    g.translate(6.15,-6.2);
    if(waterArt.complete&&waterArt.naturalWidth){

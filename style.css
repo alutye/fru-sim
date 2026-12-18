@@ -410,3 +410,23 @@ nav button:disabled,.entry:disabled{opacity:.85}
  .member .who{font-size:.75rem}.member .who b{font-size:.85rem}
  #members .timed small{font-size:.69rem}
 }
+/* Job editor uses native select controls for keyboard and touch input. */
+#jobSetup{padding:5px 9px;color:#bdfaf5;white-space:nowrap;font-size:.8rem;border-color:#83e2de55}
+.party .card-title{gap:6px}
+#jobRows{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:16px}
+.jobRow{display:grid;grid-template-columns:auto 2em minmax(0,1fr);align-items:center;gap:7px;
+ border:1px solid var(--edge);background:linear-gradient(100deg,var(--bg),#162439 60%);padding:10px;border-radius:8px}
+.jobRow b{color:#fff;font:700 .92rem Arial,sans-serif}
+.jobPreview{display:flex}.jobRow .job{width:1.9rem;height:1.9rem}
+#content #jobRows .select{width:100%}
+#jobRows select{font-size:.86rem;padding-left:8px;padding-right:22px;height:40px}
+#jobRows .select:after{right:9px}
+#jobRows select:disabled{cursor:default;color:#a4b9ce}
+@media(max-width:620px){
+ #jobRows{grid-template-columns:minmax(0,1fr);gap:6px}
+ .jobRow{padding:5px 9px}
+ #dfoot #resetJobs,#dfoot #saveJobs{padding-inline:11px;font-size:.86rem}
+}
+@media(min-width:961px) and (max-width:1300px){
+ .party .card-title{padding-inline:9px}.fullParty{font-size:.84rem}#jobSetup{padding:4px 7px}
+}
