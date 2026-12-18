@@ -1,3 +1,4 @@
+import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=31';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=30';
 import {marking,orbVisible,wingIndex} from './practice.js?v=30';
@@ -282,11 +283,15 @@ function dragonPaths(s,q,show){
   g.restore()
  }
 }
-function maelstrom(s,q){
- if(!s.blast)return;
+// NAUR Crystallize Time timeline: two seconds from each orange omen
+// to its snapshot. The six glass models and their links remain visible.
+function maelstrom(s,q,beat){
+ if(!s.blast||(s.wave&&beat===0))return;
+ const remaining=(1-q)*s.sec;
+ if(remaining>2+1e-8)return;
  g.save();circle([0,0],arenaRadius);g.clip();
  for(const p of s.blast.points){
-   const strong=q>.72;
+   const strong=remaining<=.55;
    circle(p,maelstromRadius,strong?'#ff712942':'#ff842727',strong?'#ffca87':'#ffaa61',.64);
    circle(p,maelstromRadius-1.05,null,'#ffbc7d77',.34);
  }
@@ -392,7 +397,7 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    if(id==='take2')for(let pt of past.aim.slice(0,3))star(...pt,4,'#d4f8edb0');
  }
  if(id==='water'){
-   stripe(0,-l.safe*50,'#fa8c61',100);
+   hallowed(g,s,data,q);
    for(let id of l.water)ring(s.aim[id],waterRadius,blue);
  }
  if(id==='dance')ring(s.pos[l.tank],18,a);
@@ -406,7 +411,7 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    }
  }
  if(s.glasses){
-  if(!s.wave||beat===1)maelstrom(s,q);
+  maelstrom(s,q,beat);
   clockTethers(s.glasses);
   if(id==='aero'){
    drawAero(s,me,q,poses,show);
@@ -454,16 +459,7 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    star(...returnPoint,3.7,'#d1efff');
    unglow();
  }
- if(id==='wings'){
-   const t=q*s.sec,axis=wingIndex(t),v=axis?n:x;
-   const hit=wingTiming.hits[axis];
-   const phase=Math.min(1,Math.max(0,(t-hit+1.25)/(1.25+wingTiming.travel)));
-   for(let i=0;i<4;i++)stripe(axis,v*(90-i*48-phase*48),blue,10);
-   const start=axis?[0,v*102]:[v*102,0];
-   g.save();g.translate(...start);g.rotate(axis?Math.PI/2:0);
-   for(const d of [0,5])poly([[(-d-2)*v,-4],[(-d-7)*v,0],[(-d-2)*v,4]],null,'#a6f4ff',1.4,false);
-   g.restore();
- }
+ if(id==='wings')hallowed(g,s,data,q);
 }
 function destination(p,m,time,inside,limit,toOrb,show){
  let color=inside?'#81ffae':'#69fff2',r=Math.min(8.6+.65*Math.sin(time*.004),limit-1.25);
