@@ -1,422 +1,870 @@
-/* 描画・操作 */
-(function () {
-  'use strict';
-  const { Sim, CFG, ROLES, ROLE_TYPE, compass, dist, angleOf } = window.DragonsongSim;
-
-  const canvas = document.getElementById('arena');
-  const ctx = canvas.getContext('2d');
-  const SIZE = canvas.width;
-  const SCALE = SIZE / (2 * (CFG.R + 1.5));
-  const toPx = p => ({ x: SIZE / 2 + p.x * SCALE, y: SIZE / 2 + p.y * SCALE });
-  const fromPx = (px, py) => ({ x: (px - SIZE / 2) / SCALE, y: (py - SIZE / 2) / SCALE });
-
-  const $ = id => document.getElementById(id);
-  const ui = {
-    role: $('role'), shape: $('shape'), wing: $('wing'), speed: $('speed'), tether: $('tether'), tetherVal: $('tetherVal'),
-    spectate: $('spectate'), hint: $('hint'), start: $('start'), pause: $('pause'), reset: $('reset'),
-    stTime: $('stTime'), stPhase: $('stPhase'), stDebuff: $('stDebuff'), stHint: $('stHint'),
-    result: $('result'), log: $('log'), sprintBtn: $('sprintBtn'),
-  };
-
-  // 高解像度ディスプレイ対応（論理サイズは SIZE のまま）
-  function fitCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(SIZE * dpr);
-    if (canvas.width !== w) { canvas.width = w; canvas.height = w; }
+import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=14';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=14';
+import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
+import {resize,render,fromPointer} from './draw.js?v=14';
+import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=14';
+import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=14';
+const $=s=>document.querySelector(s);
+const icons={
+ group:'<circle cx="9" cy="7" r="3.4"/><path d="M2 20v-2a6.8 6.8 0 0 1 13.6 0v2zM16 4a3.5 3.5 0 0 1 0 6.7M17.5 14a5 5 0 0 1 4 5.7"/>',
+ chain:'<path d="M3 4v16L21 4v16L3 4Z"/><path d="m12 9 3 3-3 3-3-3z"/>',
+ hour:'<path d="M5 3h14M5 21h14M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4M9 6h6M9 18h6"/>',
+ layers:'<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
+ mute:'<path d="M11 4 6 9H3v6h3l5 5zM16 10l5 5m0-5-5 5"/>',
+ sound:'<path d="M11 4 6 9H3v6h3l5 5zM15 8c2 2 2 6 0 8M18 5c4 4 4 10 0 14"/>',
+ book:'<path d="M2 5q5-2.5 10 .7Q17 2.5 22 5v15q-5-2.5-10-.2-5-2.3-10 .2zM12 6v13"/>',
+ tune:'<path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>',
+ dice:'<rect x="4" y="4" width="16" height="16" rx="3" transform="rotate(-16 12 12)"/><path stroke-width="2.6" d="M7.6 9.5h.1M12 12h.1m4.3 2.5h.1"/>',
+ shuffle:'<path d="M3 6h2c7 0 7 12 14 12h2M18 15l3 3-3 3M3 18h2c2 0 3-1 5-3M14 9q2-3 5-3h2M18 3l3 3-3 3"/>',
+ clock:'<circle cx="12" cy="13.5" r="8"/><path d="M12 9v5l3 1M9 2h6M12 2v3M18.5 7l1.5-1.5"/>',
+ timeline:'<path d="M5 8v8M10 5h11M10 12h8M10 19h11"/><circle cx="5" cy="5" r="2"/><circle cx="5" cy="19" r="2"/>',
+ reset:'<path d="M3 10a9 9 0 1 1 1.5 7M3 4v6h6"/>',
+ mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
+ play:'<path fill="currentColor" stroke="none" d="M5 4.2c0-1 1-1.6 2-1l13 7.7c1 .6 1 1.6 0 2.2L7 20.8c-1 .6-2 0-2-1Z"/>',
+ pause:'<path d="M8 5v14M16 5v14" stroke-width="4"/>',
+ check:'<path d="m4 12 5 5L20 6"/>',
+ close:'<path d="M5 5l14 14M5 19 19 5"/>',
+ link:'<path d="m8 13 8-8a4 4 0 0 1 5 6l-5 5M16 11l-8 8a4 4 0 0 1-5-6l5-5"/>',
+ fan:'<path d="M12 20 3 8q9-8 18 0zM12 20 9 6M12 20l3-14"/>'
+};
+const svg=id=>'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[id]+'</svg>';
+const icon=id=>'<i>'+svg(id)+'</i>';
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=svg(el.dataset.icon));
+const dialog=$('#dialog'),game=$('#game'),list=$('#list'),btn=$('#go');
+let mode='song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data);
+let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,guide=true,sound=false,guard=false,demo=false;
+let counters=[];
+let keys=new Set(),results=[],live,origin,botStart,dest=null,last=performance.now(),tock=-1,returnPoint=null,flyFrom=null,flyTo=null,groupFrom=null,streak=0,audio,toastId;
+const current=()=>s.id;
+let marks,damage=null,failure=null,flight=null,guardUntil=0;
+let walk=null,lastPoses=null,awaitingParty=false;
+const leadSeconds=2;
+let lead=0,repeatPattern=false;
+function beginWalk(){
+ return createWalk(botStart,me,demo,marks,i=>!!occupant(i));
+}
+const historyKey='p4-damage-v1';
+let historyLog=[];
+try{
+ const saved=JSON.parse(localStorage.getItem(historyKey)||'[]');
+ historyLog=saved.filter(row=>Array.isArray(row?.point)&&row.point.length===2&&row.point.every(v=>Number.isFinite(v)&&Math.abs(v)<=100)&&
+   Number.isInteger(row.role)&&roles[row.role]&&typeof row.source==='string'&&typeof row.step==='string').slice(0,20);
+}catch{}
+function addHit(hit){
+ damage={...hit,index:idx};
+ historyLog=[hit,...historyLog].slice(0,20);
+ try{localStorage.setItem(historyKey,JSON.stringify(historyLog))}catch{}
+ ping(225,.22);toast('ダメ低　'+hit.source+'に被弾');
+}
+function pickUp(from){
+ if(state!=='run'||!marks.collect(s.id,me,live,from))return;
+ ping(1080,.18);toast('白円を回収　青牙解除');update();
+}
+function resetRun(){
+ damage=null;marks=null;results=[];streak=0;
+}
+function ping(hz,len=.1){
+ if(!sound)return;
+ try{
+  if(!audio)audio=new AudioContext();
+  if(audio.state==='suspended')audio.resume();
+  let node=audio.createOscillator(),a=audio.createGain(),t=audio.currentTime;
+  node.type='sine';node.frequency.value=hz;
+  a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(.08,t+.01);a.gain.exponentialRampToValueAtTime(.0001,t+len);
+  node.connect(a);a.connect(audio.destination);node.start();node.stop(t+len+.02)
+ }catch{sound=false}
+}
+function toast(str){
+ clearTimeout(toastId);$('#notice').textContent=str;
+ if(str)toastId=setTimeout(()=>$('#notice').textContent='',1550)
+}
+function ready(at=0,run=false,keep=false){
+ const retryReturn=!!flight&&run&&steps[at].skill;
+ resetMotion();idx=at;s=steps[idx];elapsed=0;beat=0;guard=s.id==='wings';tock=-1;
+ flight=null;failure=null;guardUntil=guard?immunityAfterReturn(2):0;
+ lead=!run&&(at===0||s.id==='chain'||s.id==='clocks')?leadSeconds:0;
+ repeatPattern=keep;
+ if(damage&&at<=damage.index)damage=null;
+ results.length=Math.min(results.length,at);
+ marks=createMarkers(data.c,me);
+ // A direct jump starts from the expected outcome of the preceding beat.
+ if(s.id==='place'||s.returnIn)for(const i of marks.slots)marks.taken.add(i);
+ const prev=steps[idx-1];
+ if(!retryReturn)returnPoint=s.returnIn?[...steps.find(step=>step.id==='place').aim[me]]:null;
+ flyFrom=null;groupFrom=null;
+ botStart=roles.map((_,i)=>startPoint(s,i,prev));
+ lastPoses=botStart;awaitingParty=false;
+ walk=isWalkStep(s)?beginWalk():null;
+ live=[...botStart[me]];origin=[...live];state=run?'run':'ready';
+ if(s.back)flight=wingPath(live,data.c,guardUntil);
+ stageActors(retryReturn);toast('');update();
+}
+function resetMotion(){keys.clear();dest=null}
+function newSet(msg,roll=true,keep=false){
+ if(roll)data=generate(opts,me);
+ steps=build(mode,data);resetRun();ready(0,false,keep);
+ if(msg)toast(msg)
+}
+function startAttempt(){
+ // Starting from a mechanic is a fresh draw. Timeline practice mid-mechanic
+ // keeps the visible assignment, just like retrying a missed checkpoint.
+ if(lead&&!repeatPattern){
+   data=generate(opts,me);
+   steps=build(mode,data);resetRun();ready(idx);
+ }
+ last=performance.now();state='run';update();ping(560);
+}
+function setRole(i){
+ if(i===me)return;
+ me=i;
+ const changed=opts.line!=='any'||opts.effect!=='any'||opts.number!=='any';
+ resetRun();
+ if(changed)newSet('担当条件を反映しました');
+ else{ready(idx);toast(roles[me]+' に交代')}
+}
+const hitAt=()=>s.wave&&!beat?s.sec*s.wave.split:s.sec;
+function clockText(){
+ if(lead){
+   const display=lead.toFixed(1);
+   if($('#timer').textContent!==display)$('#timer').textContent=display;
+   $('#sec').hidden=false;
+   $('#bar').style.transform='scaleX('+(lead/leadSeconds)+')';
+   return;
+ }
+ const deadline=flight?wingTiming.hits[beat]:hitAt();
+ const remain=Math.max(0,deadline-elapsed);
+ const duration=flight?deadline-(beat?wingTiming.hits[0]+wingTiming.travel:0):deadline-(s.wave&&beat?s.sec*s.wave.split:0);
+ if(flight){
+   const left=secondsLeft(guardUntil,elapsed),msg=$('#wingStatus');
+   const text=left?protectName()+'　残り '+left+' 秒':beat?'2発目　'+ns(data.c.n)+' → '+ns(-data.c.n):flight[0].blocked?'1発目を無効化':'1発目　'+ew(data.c.x)+' → '+ew(-data.c.x);
+   if(msg.textContent!==text)msg.textContent=text;
+   const pushing=!left&&(beat===1||!flight[0].blocked);
+   if(msg.dataset.push!==String(pushing))msg.dataset.push=pushing;
+ }
+ const display=rate||flight?remain.toFixed(1):'∞';
+ if($('#timer').textContent!==display)$('#timer').textContent=display;
+ $('#sec').hidden=!rate&&!flight;
+ $('#bar').style.transform='scaleX('+(!rate&&!flight?1:remain/duration)+')';
+ for(const {node,end} of counters){
+   const left=secondsLeft(end,elapsed);
+   if(node.textContent!==String(left)){
+     node.textContent=left;
+     node.classList.toggle('urgent',left<=3);
+   }
+ }
+ if(s.returnIn||s.wave?.axis===1){
+   const left=secondsLeft(s.timers.rewind,elapsed);
+   const ready=state==='run'&&s.skill===true&&canProtect(s,elapsed)&&!guard;
+   if($('#returnSec').textContent!==String(left))$('#returnSec').textContent=left;
+   if($('#shield').dataset.ready!==String(ready))$('#shield').dataset.ready=ready;
+   if($('#protect').disabled===ready)$('#protect').disabled=!ready;
+ }
+}
+function statusImages(active,i){
+ return active.map(name=>{
+   const label=name==='rewind'&&s.returnIn?'リターン':names[name];
+   const img='<img class="effect" src="./status/'+name+'.png" alt="'+label+'" title="'+label+'" width="20" height="19">';
+   if(i===undefined)return img;
+   const key=name==='claw'&&data.c.order.indexOf(i)<2?'iceClaw':name;
+   const end=s.timers?.[key];
+   return end?'<span class="timed">'+img+'<small data-expiry="'+end+'"></small></span>':img;
+ }).join('');
+}
+function badge(i,active){
+ if(lead)return '—';
+ const {l,c}=data,id=current(),pictures=statusImages(active,i);
+ if(['chain','take','water'].includes(id)){
+  let tether=l.lines.includes(i);
+  return pictures+
+    (tether?'<i class="link">'+svg('link')+'</i>線あり':icon('fan')+'扇誘導')
+ }
+ if(id==='dance')return i===l.tank?'無敵受け':'待機';
+ if(id.startsWith('akh'))return i===s.tank?'単独受け':'7人受け';
+ if(id.startsWith('afah'))return '頭割り';
+ if(id==='bait')return s.marks[i]+'マーカー';
+ if(id==='open')return i<4?'北組':'南組';
+ if(['place','take2','return','wings'].includes(id)&&!active.includes('fang'))return pictures+(i<2?(i===0?'左前':'右前'):'中央組');
+ const n=marking(id)&&!marks.taken.has(i)?marks.slots.indexOf(i):-1;
+ return '<span class="effects">'+pictures+'</span>'+(n>=0?'<span class="num" title="白円の番号">'+(n+1)+'</span>':'')
+}
+// Same seat order as roles. The two thin gauges are sample HUD values only.
+const jobs=[
+ ['drk','暗黒騎士','暗黒',192340],['gnb','ガンブレイカー','ガンブレ',191880],
+ ['ast','占星術師','占星',128430],['sch','学者','学者',129210],
+ ['mnk','モンク','モンク',146250],['drg','竜騎士','竜騎士',148920],
+ ['dnc','踊り子','踊り子',136480],['smn','召喚士','召喚士',130380]
+];
+function jobIcon(i){
+ const [id,title]=jobs[i];
+ return '<span class="job" title="'+title+'"><img src="./jobs/'+id+'.png" alt="'+title+'" width="32" height="32"></span>';
+}
+function members(){
+ const a=data.c.order.indexOf(me),partner=data.c.order[a^1];
+ const mate=!lead&&a<4&&['clocks','aero','holy','head'].includes(s.id)?'<div class="minor">相方 '+roles[partner]+'</div>':'';
+ const human=seats();
+ const active=roles.map((_,i)=>lead?[]:effects(s.id,data,i,beat,marks.taken.has(i)));
+ const showEffects=active[0].includes('rewind')&&!s.returnIn&&s.id!=='place';
+ $('#mini').innerHTML='<b>'+roles[me]+'</b><div class="status">'+badge(me,active[me])+'</div>'+mate;
+ $('#members').innerHTML=roles.map((r,i)=>{
+  const type=i<2?'tank':i<4?'heal':'dps';
+  const [,name,short,hp]=jobs[i],k=data.c.order.indexOf(i);
+  const isDown=i===me?!!damage:visitor()?remoteDown.includes(i):!!occupant(i)?.damage;
+  const mark=isDown?'<span class="down" title="与ダメージ低下">↓低</span>':i===me?'<span class="you">自分</span>':human.includes(i)?'<span class="partyDot" title="参加者">●</span>':'';
+  const caption=showEffects&&(guide||demo)?'<span class="assignment '+(k>=4?'blue':'red')+'">'+kinds[k].replace('ション','')+'</span>':'';
+  const gauge='<span class="gauge" aria-hidden="true" title="HP・MPは表示例です"><span>'+hp+'</span><span>10000</span></span>';
+  const ident='<span class="identity"><span class="who"><small>Lv100</small><b>'+r+'</b><span>'+short+'</span></span>'+gauge+'<span class="detail">'+caption+mark+'</span></span>';
+  const description=name+' '+active[i].map(key=>key==='rewind'&&s.returnIn?'リターン':names[key]).join('、')+(isDown?' 与ダメージ低下':'');
+  return '<button class="member '+type+(showEffects?' crystal':'')+'" data-role="'+i+'" aria-pressed="'+(i===me)+'" aria-label="'+r+'を操作" aria-description="'+description+'" title="'+r+' '+name+'">'+jobIcon(i)+ident+'<span class="status">'+(lead?'':badge(i,active[i]))+'</span></button>'
+ }).join('');
+ counters=Array.from(document.querySelectorAll('[data-expiry]'),node=>({node,end:Number(node.dataset.expiry)}));
+}
+function timeline(){
+ $('#stepCount').innerHTML='<b>'+String(idx+1).padStart(2,'0')+'</b> / '+String(steps.length).padStart(2,'0');
+ const top=list.scrollTop;
+ list.innerHTML=steps.map((step,j)=>'<button class="entry '+(results[j]||'')+'" data-jump="'+j+'" aria-current="'+(idx===j)+'" title="この場面から練習"><span class="node"></span><span>'+step.label+'</span><small>'+step.sec.toFixed(1)+'s</small></button>').join('');
+ list.scrollTop=top;
+ const el=list.children[idx],diff=el.getBoundingClientRect().top-list.getBoundingClientRect().top;
+ if(diff<0)list.scrollTop+=diff-9;
+ if(diff+el.offsetHeight>list.clientHeight)list.scrollTop+=diff+el.offsetHeight-list.clientHeight+9
+}
+function neutral(){
+ const {l,c}=data,id=current();
+ if(id==='chain')return '線とウォタガの位置を確認し、塔と扇に分かれてください。';
+ if(id==='water')return '光った半面を避け、南北2組で頭割り。';
+ if(id==='dance')return roles[l.tank]+' が闇の誘導を担当。テイカーの着弾は '+roles[l.taker]+'。';
+ if(id==='bait')return '出現位置は'+ns(l.spawn)+'。数字マーカーで誘導。';
+ if(id==='place')return '南北の大波を避け、4列目の着弾時にY字で設置。';
+ if(id==='take2')return '青い円が記録した位置です。テイカーは散開。';
+ if(id==='return')return 'リターン前にノックバック対策を使ってください。';
+ if(s.wave)return 'オレンジの帯を避けてください。'+(s.blast&&beat?'紫の砂時計も同時に発動します。':'');
+ if(id==='clocks')return 'デバフと紫線から立ち位置を判断。赤は優先順、青は番号を確認。';
+ return '移動先の点と円が目安です。判定までに担当の処理をしてください。';
+}
+const protectName=()=>[2,3,7].includes(me)?'堅実魔':'アームズレングス';
+function hint(){
+ if(lead){
+   const what=s.id==='chain'?'線とウォタガ':s.id==='clocks'?'デバフと攻撃番号':'最初の誘導位置';
+   if(state==='ready')return (repeatPattern?'同じ配置で開始します。':'開始時に担当を抽選します。')+'2秒後に'+what+'が表示されます。';
+   return 'まもなく'+what+'が表示されます。';
+ }
+ if(s.skill&&!rate)return '残り2秒で F キーか「'+protectName()+'」。1発目だけを防ぎます。';
+ if(flight){
+   if(beat===1)return '2発目は全員が'+ns(data.c.n)+'から'+ns(-data.c.n)+'へ吹き飛びます。着地後はアク・モーンに備えます。';
+   return flight[0].blocked?'1発目は'+ew(data.c.x)+'から。'+protectName()+'で防ぎます。2発目は'+ns(-data.c.n)+'へ吹き飛びます。':protectName()+'未使用。1発目は'+ew(data.c.x)+'から'+ew(-data.c.x)+'へ、2発目は'+ns(-data.c.n)+'へ吹き飛びます。';
+ }
+ if(s.id==='wave2'&&marks.taken.has(me))return '青牙は解除済み。南北の大波の2列目を避けてからY字へ。';
+ if(s.wave?.axis===0&&marks.taken.has(me))return '青牙は解除済み。オレンジの帯を避ける。'+(s.blast&&beat?'紫の砂時計にも注意。':'');
+ return guide||state==='fail'||demo?s.guide(me):neutral();
+}
+function update(){
+ const miss=state==='fail',done=state==='done',playing=state==='run',paused=state==='pause';
+ const labels={ready:'待機中',run:demo?'お手本':rate?'練習中':'手動練習',pause:'一時停止',fail:'ミス',done:'完了'};
+ $('#state').textContent=lead&&playing?'準備中':labels[state];
+ $('#spaceLabel').textContent=rate||flight||lead?'開始 / 停止':'開始 / 判定';
+ $('.now').dataset.flag=state;
+ $('#title').textContent=miss?failure.error:done?(demo?'お手本終了':'練習終了'):flight?s.label+'　'+(beat+1)+' / 2':s.wave?s.label.split('・')[0]+'　'+(s.wave.first+beat)+' / 4':s.label;
+ if(lead)$('#title').textContent=s.id==='chain'?'光と闇の竜詩':s.id==='clocks'?'時間結晶':'通し練習';
+ const passed=results.filter(v=>v==='good'||v==='hurt').length;
+ $('#detail').textContent=done?(demo?'「お手本設定」で「自分で操作」に切り替えると、同じ配置を練習できます。':passed+' / '+steps.length+' 場面をクリア。'+(damage?'ダメ低あり。被弾記録から場所を確認できます。':streak===steps.length?'一度もミスせずに完走しました。':'同じ配置での再挑戦や、再抽選ができます。')):failure?.cause||hint();
+ const attack=$('#attack'),slot=marks.slots.indexOf(me);
+ attack.hidden=!!lead||!marking(s.id)||!marks.blue||miss||done||((s.returnIn||s.id==='place')&&marks.taken.has(me));
+ attack.classList.toggle('taken',marks.taken.has(me));
+ attack.innerHTML=attack.hidden?'':'攻撃 <span class="num">'+(slot+1)+'</span>'+(marks.taken.has(me)?'　青牙解除済み':guide||demo?'　'+orbLabels[slot]+'の白円':'');
+ $('#damage').hidden=!damage;
+ $('#damage').title=damage?damage.source+' ／ 被弾記録を確認':'';
+ $('#history').textContent='被弾記録'+(historyLog.length?' '+historyLog.length:'');
+ $('#float').hidden=!paused&&!done;
+ $('#float').textContent=paused?'一時停止':done?(demo?'お手本終了':'練習終了'):'';
+ let action=miss?['reset',flight?(flight[0].blocked?'Y字設置から再挑戦':'リターンから再挑戦'):'ここから再挑戦']:done?['reset','もう一度']:paused?['play','再開']:playing?(rate||flight||lead?['pause','一時停止']:['check','位置を判定']):['play',demo?'お手本再生':repeatPattern?'同じ配置で開始':lead?'練習開始':'ここから開始'];
+ if(miss&&failure.retry==='wave2')action=['reset','白円回収から再挑戦'];
+ if(awaitingParty&&playing)action=['pause','仲間が白円を回収中'];
+ btn.innerHTML=icon(action[0])+action[1];
+ $('#wingStatus').hidden=!flight||miss;
+ $('#shield').hidden=(!s.returnIn&&s.wave?.axis!==1)||done;
+ $('#returnLabel').textContent=s.returnIn?'リターンまで':'リターン設置まで';
+ $('#protect').hidden=!s.skill||demo||miss;
+ $('#protect').textContent=guard?'発動済み':protectName()+'  [ F ]';
+ $('#protect').disabled=guard;
+ $('#guide').setAttribute('aria-checked',guide);
+ $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>opts[k]!==defaults[k])?'条件を変更':'パターン設定';
+ members();timeline();clockText();roomControls();
+}
+function action(){
+ if(dialog.open||visitor())return;
+ if(state==='run'){
+  if(lead||rate||flight||awaitingParty){pause();return}
+  if(s.skill&&!demo&&!guard&&!canProtect(s,elapsed)){
+    elapsed=s.returnIn-2;clockText();return
   }
-  fitCanvas();
-  window.addEventListener('resize', fitCanvas);
+  elapsed=hitAt();
+  if(demo&&!walk)live=[...s.aim[me]];
+  judge();return;
+ }
+ if(state==='fail'){
+   const target=failure.retry||(flight&&(flight[0].blocked?'place':'return'));
+   const retry=target?steps.findIndex(step=>step.id===target):idx;
+   ready(retry,true);return;
+ }
+ if(state==='done'){resetRun();ready(0)}
+ if(state==='ready'){startAttempt();return}
+ last=performance.now();state='run';update();ping(560)
+}
+function pause(){
+ if(visitor()){keys.clear();input({type:'stop'});return}
+ if(state==='run'){
+   state='pause';keys.clear();
+   for(const a of guests.values())a.dir=[0,0];
+   update();
+ }
+}
+function fail(reason){
+ failure=reason;state='fail';results[idx]='bad';streak=0;resetMotion();ping(164,.34);update();
+}
+function judge(){
+ if(state!=='run')return;
+ if(demo&&s.skill){guard=true;guardUntil=immunityAfterReturn(2)}
+ pickUp(live);
+ const group=guests.size?s.pos.map((p,i)=>i===me?live:occupant(i)?.p??p):undefined;
+ if(!demo&&!flight&&!awaitingParty){
+   const outcome=resolve(s,live,me,guard,beat,marks,damage,group);
+   if(outcome.error){fail(outcome);return}
+   if(outcome.hit)addHit(outcome.hit);
+   if(!judgeGuests(group))return;
+ }
+ // An early manual confirmation must not make uncollected circles vanish.
+ if(!rate&&s.pickup&&beat===1&&walk.pending()){
+   awaitingParty=true;resetMotion();update();return;
+ }
+ awaitingParty=false;
+ if(s.wave&&!beat){beat=1;tock=-1;ping(660);update();return}
+ if(!demo){
+   const hurt=damage?.index===idx||Array.from(guests.values()).some(a=>a.damage?.index===idx);
+   results[idx]=hurt?'hurt':'good';streak=hurt?0:streak+1;
+ }
+ if(idx===steps.length-1){state='done';resetMotion();ping(960,.42);update();return}
+ const prev=s,lastPos=live,protectedNow=guard;
 
-  const ROLE_COLOR = { tank: '#3b82f6', healer: '#22c55e', dps: '#ef4444' };
-  const PHASE_NAME = { pre: '詠唱中（整列）', A: '塔・扇誘導', B: 'テイカー散開', C: 'ホーリーウィング＋ウォタガ', D: '宵闇の舞踏技' };
-
-  let sim = null;
-  let running = false;
-  let paused = false;
-  let timeScale = 1;
-  let last = performance.now();
-  let loggedCount = 0;
-  const keys = new Set();
-
-  function newSim() {
-    sim = new Sim({
-      shape: ui.shape.value,
-      wing: ui.wing.value,
-      userRole: parseInt(ui.role.value, 10),
-      spectate: ui.spectate.checked,
-    });
-    running = false;
-    paused = false;
-    loggedCount = 0;
-    ui.log.innerHTML = '';
-    ui.result.classList.add('hidden');
-    ui.pause.textContent = '一時停止';
-    ui.start.textContent = '開始';
-  }
-
-  // ---- UI events ----
-  ui.start.addEventListener('click', () => {
-    if (sim.done) newSim();
-    running = true; paused = false;
-    ui.start.textContent = '実行中…';
-    ui.pause.textContent = '一時停止';
-    canvas.focus();
-  });
-  ui.pause.addEventListener('click', togglePause);
-  ui.reset.addEventListener('click', newSim);
-  for (const el of [ui.role, ui.shape, ui.wing, ui.spectate]) el.addEventListener('change', () => { if (!running || sim.done) newSim(); });
-  ui.speed.addEventListener('change', () => { timeScale = parseFloat(ui.speed.value); });
-  ui.tether.addEventListener('input', () => { CFG.TETHER_MIN = parseFloat(ui.tether.value); ui.tetherVal.textContent = ui.tether.value; });
-
-  function togglePause() {
-    if (!running || sim.done) return;
-    paused = !paused;
-    ui.pause.textContent = paused ? '再開' : '一時停止';
-  }
-
-  canvas.tabIndex = 0;
-  // タップ / クリックで移動先指定、押したまま動かすと指に追従
-  let pointerId = null;
-  const pointToField = ev => {
-    const r = canvas.getBoundingClientRect();
-    return fromPx((ev.clientX - r.left) * (SIZE / r.width), (ev.clientY - r.top) * (SIZE / r.height));
-  };
-  canvas.addEventListener('pointerdown', ev => {
-    if (!sim || sim.user < 0) return;
-    ev.preventDefault();
-    pointerId = ev.pointerId;
-    canvas.setPointerCapture(pointerId);
-    sim.moveTarget = pointToField(ev);
-    if (ev.pointerType === 'mouse') canvas.focus();
-  });
-  canvas.addEventListener('pointermove', ev => {
-    if (pointerId !== ev.pointerId || !sim || sim.user < 0) return;
-    ev.preventDefault();
-    sim.moveTarget = pointToField(ev);
-  });
-  const endPointer = ev => { if (pointerId === ev.pointerId) pointerId = null; };
-  canvas.addEventListener('pointerup', endPointer);
-  canvas.addEventListener('pointercancel', endPointer);
-  canvas.addEventListener('contextmenu', ev => ev.preventDefault());
-
-  // スプリントボタン（タッチ用）
-  let touchSprint = false;
-  ui.sprintBtn.addEventListener('pointerdown', ev => { ev.preventDefault(); touchSprint = true; ui.sprintBtn.classList.add('on'); });
-  const sprintOff = () => { touchSprint = false; ui.sprintBtn.classList.remove('on'); };
-  ui.sprintBtn.addEventListener('pointerup', sprintOff);
-  ui.sprintBtn.addEventListener('pointercancel', sprintOff);
-  ui.sprintBtn.addEventListener('pointerleave', sprintOff);
-  window.addEventListener('keydown', ev => {
-    const tag = (ev.target && ev.target.tagName) || '';
-    if (tag === 'SELECT' || tag === 'INPUT') return;
-    if (ev.code === 'Space') { ev.preventDefault(); togglePause(); return; }
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(ev.code)) {
-      ev.preventDefault();
-      keys.add(ev.code);
+ if(prev.id==='place'){
+   returnPoint=[...lastPos];
+   if(damage?.index!==idx)toast('リターン設置　青い円が戻り先です');
+ }
+ flyFrom=null;groupFrom=null;
+ idx++;s=steps[idx];
+ // Carry actual positions across checkpoints, including early manual advances.
+ botStart=walk?walk.poses.slice():isWalkStep(s)?lastPoses.slice():prev.pos.slice();
+ walk=isWalkStep(s)?walk||beginWalk():null;
+ elapsed=0;beat=0;guard=!!s.back&&protectedNow;tock=-1;
+ if(!walk||!isWalkStep(prev))dest=null;
+ flight=null;if(!s.back)guardUntil=0;
+ live=lastPos;
+ if(s.initial)live=[...s.initial[me]];
+ if(s.knock){
+   groupFrom=prev.launch;
+   const landing=aeroLanding(prev,me,lastPos,group);
+   if(s.knock.includes(me))live=landing;
+   for(const i of s.knock)botStart[i]=me===prev.caster?landing:s.land;
+ }
+ if(s.back){
+   live=[...(returnPoint||s.back[me])];
+   flight=wingPath(live,data.c,guardUntil);
+   resetMotion();
+   if(!flight[0].blocked){toast(protectName()+'未使用');ping(185,.2)}
+ }
+ if((rate||flight)&&(s.knock?.includes(me)||s.back)){
+   flyFrom=lastPos;flyTo=live;
+ }
+ if(s.back)botStart=s.back;
+ nextActors(prev,group);
+ origin=[...live];ping(760);update();
+}
+function activate(){
+ if(visitor()){if(canProtect(s,elapsed)&&state==='run')input({type:'guard'});return}
+ if(!s.skill||state!=='run'||guard||demo)return;
+ if(!canProtect(s,elapsed)){toast('リターン残り2秒から使用できます');return}
+ guard=true;guardUntil=immunityAfterReturn(s.returnIn-elapsed);toast('');$('#protect').textContent='発動済み';clockText();ping(960)
+}
+function bounded(p){
+ const d=Math.hypot(...p);return d>98?[p[0]*98/d,p[1]*98/d]:p
+}
+const keyMap={KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+function movement(dt){
+ let x=0,y=0;
+ keys.forEach(key=>{x+=keyMap[key][0];y+=keyMap[key][1]});
+ const mag=Math.hypot(x,y),speed=moveSpeed*dt;
+ if(mag>0){live=bounded([live[0]+x/mag*speed,live[1]+y/mag*speed]);dest=null}
+ else if(dest){
+   live=approach(live,dest,speed);
+   if(live===dest)dest=null;
+ }
+}
+function tween(start,end,t,i){
+ let f=Math.min(1,Math.max(0,(t-.105-(i%3)*.018)/.59));
+ if(s.id==='chain')f=Math.min(1,Math.max(0,(t-.23)/.49));
+ return mix(start,end,f*f*(3-2*f))
+}
+function botPose(p,i,q){
+ if(i===me)return live;
+ const remote=occupant(i);if(remote)return remote.p;
+ if(walk)return walk.poses[i];
+ // The other seven players mitigate only the first push and land with us.
+ if(flight)return mix(p,s.pos[i],wingProgress(elapsed,1));
+ if(groupFrom&&s.knock.includes(i)){
+   if(elapsed<.42)return mix(groupFrom,p,1-Math.pow(1-elapsed/.42,3));
+   return tween(p,s.pos[i],(elapsed-.42)/(s.sec-.42),i);
+ }
+ return tween(p,s.pos[i],q,i);
+}
+function updateFlight(){
+ if(elapsed<.42)return;
+ const {point,fall,index,source}=wingFrame(flight,elapsed);
+ live=point;
+ guard=elapsed<guardUntil;
+ if(index!==beat){beat=index;tock=-1;update()}
+ if(fall){
+   const reason=flight[0].blocked?'2発目は防げません。Y字の設置位置をもう少し'+ns(data.c.n)+'寄りに。':'リターン残り2秒から '+protectName()+'（F）で1発目を防ぎます。';
+   fail({error:(index+1)+'発目で場外へ',cause:source+'からのノックバックで落下。'+reason});
+ }
+}
+function advanceSegment(dt){
+ if(lead){
+   // The lead-in is separate from all mechanic and status timers.
+   lead=lead-dt<1e-9?0:lead-dt;
+   if(!demo)movement(dt);
+   moveGuests(dt);
+   if(!lead){origin=[...live];ping(810);update()}else clockText();
+ }else{
+   const manualLimit=s.skill?Math.max(elapsed,s.returnIn-2):Math.min(hitAt(),s.sec*(s.orbit?1:.85));
+   const before=live;
+   elapsed=(rate||flight)?Math.min(hitAt(),elapsed+dt):Math.min(manualLimit,elapsed+dt*(s.returnIn?1:2));
+   if(walk){
+     const changed=walk.advance(s,dt);
+     if(demo)live=walk.poses[me];
+     else if(!awaitingParty)movement(dt);
+     if(changed){if(demo)update();else members()}
+   }
+   else if(flyFrom&&elapsed<.42)live=mix(flyFrom,flyTo,1-Math.pow(1-elapsed/.42,3));
+   else if(flight)updateFlight();
+   else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);if(canProtect(s,elapsed))guard=true}
+   else{if(flyFrom){live=flyTo;flyFrom=null}movement(dt)}
+   if(state==='run')moveGuests(dt);
+   pickUp(before);
+   clockText();
+   if(awaitingParty){if(!walk.pending())judge()}
+   else if(rate||flight){
+    const sec=secondsLeft(flight?wingTiming.hits[beat]:hitAt(),elapsed);
+    if(sec<=3&&sec!==tock&&sec>0){ping(sec===1?710:490,.06);tock=sec}
+    if(elapsed>=hitAt()-1e-9)judge()
+   }
+ }
+}
+let lastRender=0;
+function frame(now){
+ if(visitor()){drawGuest(now);requestAnimationFrame(frame);return}
+ // Spend the whole foreground frame budget. Split at each hit so neither a
+ // slow frame nor a speed change grants extra time before the snapshot.
+ let budget=Math.min(1,Math.max(0,(now-last)/1000))*(rate||1);
+ last=now;
+ while(state==='run'&&!dialog.open&&budget>1e-9){
+   const deadline=lead||((rate||flight)&&!awaitingParty?hitAt()-elapsed:Infinity);
+   // Switching from manual while parked on a hit resolves that beat once.
+   if(deadline<=0){judge();continue}
+   const dt=Math.min(budget,.1,deadline);
+   advanceSegment(dt);
+   budget-=dt;
+ }
+ if(state==='run'||now-lastRender>45){
+  const q=elapsed/s.sec;
+  const poses=botStart.map((p,i)=>botPose(p,i,q));
+  lastPoses=poses;streamView(now,poses);
+  const target=state!=='done'&&!flight;
+  const show=target&&(guide||demo);
+  const inside=!assess(s,live,me,guard,s.id==='place'?1:beat);
+  render({preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show,inside});
+  lastRender=now;
+ }
+ requestAnimationFrame(frame)
+}
+function moveTo(e){
+ if(flight&&state==='ready'&&!dialog.open){action();return}
+ if(demo||flight||awaitingParty||dialog.open||state==='pause'||state==='done'||state==='fail')return;
+ const p=fromPointer(e);if(Math.hypot(...p)>108)return;
+ if(visitor()){if(state==='run')input({type:'move',dest:bounded(p)});return}
+ if(state==='ready')action();
+ if(rate)dest=bounded(p);else{live=bounded(p);dest=null;pickUp(live)}
+}
+game.addEventListener('pointerdown',e=>{if(e.button!==0)return;game.setPointerCapture(e.pointerId);moveTo(e)});
+game.addEventListener('pointermove',e=>{if(game.hasPointerCapture(e.pointerId))moveTo(e)});
+document.addEventListener('keydown',e=>{
+ if(dialog.open||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.target.tagName==='SELECT'&&['Space','ArrowDown','ArrowUp'].includes(e.code))return;
+ if(keyMap[e.code]){
+   e.preventDefault();if(demo||flight||awaitingParty)return;
+   if(state==='ready')action();
+   if(state==='run'&&!keys.has(e.code)){keys.add(e.code);sendKeys()}
+   return
+ }
+ if(e.repeat)return;
+ if(e.code==='Space'){e.preventDefault();action()}
+ if(e.code==='KeyF'){e.preventDefault();activate()}
+ if(!visitor()&&e.code==='KeyR'){e.preventDefault();newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey)}
+ if(e.code==='Escape')pause()
+});
+document.addEventListener('keyup',e=>{if(keys.delete(e.code))sendKeys()});
+window.addEventListener('blur',()=>{if(!net||visitor())pause();else keys.clear()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+$('#members').onclick=e=>{const b=e.target.closest('[data-role]');if(b)chooseRole(Number(b.dataset.role))};
+list.onclick=e=>{if(visitor())return;const b=e.target.closest('[data-jump]');if(b){streak=0;ready(Number(b.dataset.jump))}};
+btn.onclick=action;
+$('#reset').onclick=e=>newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
+$('#roll').onclick=()=>newSet('配置を再抽選しました');
+$('#protect').onclick=activate;
+$('#speed').onchange=e=>{rate=Number(e.target.value);e.target.blur();update()};
+$('#guide').onclick=()=>{guide=!guide;update()};
+$('#sound').onclick=()=>{
+ sound=!sound;let b=$('#sound');b.innerHTML=icon(sound?'sound':'mute');b.title=sound?'効果音をオフ':'効果音をオン';b.setAttribute('aria-label',b.title);ping(680,.17)
+};
+document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{
+ if(mode===el.dataset.mode)return;
+ mode=el.dataset.mode;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b===el));
+ newSet('',false)
+});
+function modal(title,content,foot){
+ pause();$('#dialogTitle').textContent=title;$('#content').innerHTML=content;$('#dfoot').innerHTML=foot;
+ dialog.showModal();dialog.scrollTop=0;
+}
+$('#close').onclick=()=>dialog.close();
+dialog.onclick=e=>{if(e.target===dialog){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()}};
+function showHistory(){
+ modal('ダメ低の被弾記録','<p>'+(historyLog.length?'上が北です。オレンジの × が被弾位置です。このブラウザの直近20件を新しい順に表示します。':'ダメ低の記録はまだありません。')+'</p>',
+ '<button class="primary" id="back">閉じる</button>');
+ $('#back').onclick=()=>dialog.close();
+ for(const {point:[x,y],role,source,step} of historyLog){
+   const row=document.createElement('div');
+   row.className='record';
+   row.innerHTML='<div class="map"><i></i></div><div><strong></strong><br><small></small></div>';
+   const pin=row.querySelector('i');
+   pin.style.left=(50+x/2)+'%';pin.style.top=(50+y/2)+'%';
+   row.querySelector('strong').textContent=roles[role]+'　'+source;
+   row.querySelector('small').textContent=step+' ／ '+(Math.hypot(x,y)<2?'中央':(Math.abs(x)>1?ew(x)+(Math.abs(x)/5).toFixed(1)+'m ':'')+(Math.abs(y)>1?ns(y)+(Math.abs(y)/5).toFixed(1)+'m':''));
+   $('#content').append(row);
+ }
+}
+$('#damage').onclick=$('#history').onclick=showHistory;
+$('#help').onclick=()=>{
+ modal('練習のしかた',`
+ <h3>金色のリングが自分です</h3>
+ <p>パーティから担当を選択し、「練習開始」または盤面をクリック。ソロではほかの7人が自動で動きます。上が北です。</p>
+ <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
+ <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
+ <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
+ <h3>操作</h3>
+ <p><strong>移動</strong>　WASD・矢印キー・クリック・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
+ <p>再生速度を「手動」にすると制限時間がなくなり、Space で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
+ <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋R では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
+ <h3>ルームでの練習</h3>
+ <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
+ <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
+ <p>接続にはPeerJS CloudとWebRTCを使います。ネットワークによっては別端末と接続できないことがあります。ホストがタブを閉じると終了します。</p>
+ <h3>ダメ低と被弾記録</h3>
+ <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚、またはダメ低中にもう1枚受けると練習が止まります。塔や竜頭などの担当ミスは別に判定します。</p>
+ <p>「被弾記録」で場所と原因を確認できます。リセットや被弾した場面への巻き戻しでダメ低は解除され、記録はこのブラウザに直近20件まで残ります。保存できない環境ではページを閉じるまで残ります。</p>
+ <h3>光と闇の竜詩</h3>
+ <p>光の波動は中央に近い4人を狙います。ガイド中の破線は目標位置での扇です。判定直前には実際の立ち位置に向かって開きます。扇を塔や北の欠片に向けず、ほかの扇と重ならないようにします。</p>
+ <p>テイカーは攻略図を参考に、練習用に半径6mで判定します。オレンジの破線は着弾予定の円、北の赤い破線は欠片を巻き込む危険がある範囲です。自分が狙われた場合も考えて全員と距離を取ります。</p>
+ <p>北は H1・H2・MT・ST、南は D1・D2・D3・D4。中央の2人が少し外側に出るように並びます。足元の金の鎖が線付きの目印です。金の線をリボン型にします。四角なら線付きタンクと東の線付きDPS、砂時計ならタンクと西の線付きDPSが交代。線なしは扇誘導です。</p>
+ <p>${statusImages(['water'])} はウォタガ。塔を決めた後、ウォタガが同じ側に偏る場合は、線なしの水持ちが同じ列の扇担当と南北を交代。宵闇はタンク無敵、アク・モーンは1回目MT、2回目STが単独で受けます。</p>
+ <h3>時間結晶</h3>
+ <p>初期配置では、パーティ欄の左から魔法、赤爪または青牙、リターンが並び、3人にはクワイタスも付きます。移動ガイドをオフにすると、担当名を隠してアイコンで判断できます。攻撃番号は白円の担当を示します。</p>
+ <div class="legend">${Object.keys(names).map(key=>'<span>'+statusImages([key])+names[key]+'</span>').join('')}</div>
+ <p>赤氷と赤風は西から H1・MT・ST・D1・D2・D3・D4・H2 の優先順。北の紫線側にエラプ、対角にほかの青3人。赤氷はエラプのいない側が爆走します。</p>
+ <p><strong>砂時計</strong>　6個の砂時計が、南北の黄線、線なし、紫線の順に2個ずつ発動します。発動済みの砂時計は最後のペアが終わるまで灰色で残ります。オレンジの円は床模様に合わせた半径約12mの範囲です。初期配置、ホーリー、東西の大波・待機の各判定時に円の外へ出てください。</p>
+ <p><strong>赤風</strong>　黄線の範囲が消えたら、南東は5時、南西は7時の外周へ。床のラグビーボール模様の先端に立ちます。青3人は赤風の少し内側で、対角のエラプに向けて並びます。緑の破線はノックバックの予想経路です。目標に入ると自分の位置に合わせて変わります。</p>
+ <p><strong>竜頭</strong>　北から左右に分かれて円周を進みます。赤氷はB・Dの外側、赤風は無色の砂時計の着弾後に2・3の外側で鼻先に当たります。ガイドの水色の点線は竜頭の軌道、矢印は自分の移動先です。</p>
+ <p><strong>大波</strong>　東西と南北それぞれ4列。オレンジの帯の矢印は波が進む方向を示します。判定時に表示された帯の外ならどこでも成功です。東西の2列目では紫の砂時計も避けてください。手動では1列ごとに位置を判定します。</p>
+ <p><strong>デバフの秒数</strong>　時間結晶のデバフ付与から33秒後、南北の大波4列目と同時に足元を記録します。設置後は青い円が戻り先です。4秒後にテイカー、さらに3秒後にリターンが発動します。残り2秒または1秒で F キーか画面下のボタンを押します。手動では残り2秒で止まります。</p>
+ <p><strong>ホーリーウィング</strong>　リターンから約4秒後に東西から1発目、約8秒後に南北から2発目が来ます。アムレン・堅実魔は6秒間有効で、1発目だけを防ぎます。2発目は全員が南北の大波の進行方向へ、フィールドの半径分ほど吹き飛びます。場外に出た時点で練習が止まります。</p>
+ <p>手動でもウィング中は自動進行します。タイムラインから直接「ホーリーウィング」を選ぶと、1発目の対策を使用済みの状態から始まります。</p>
+ <p><strong>Attack Me</strong>　時間結晶の開始時に、青牙の4人に攻撃1〜4が自動で付きます。頭上とパーティ欄で番号を確認してください。同じ配置での再挑戦では番号が変わりません。</p>
+ <p>攻撃①はB（東）、②は2（南東）、③は3（南西）、④はD（西）。赤が竜頭を処理した白円のうち、自分の担当を踏むと青牙が解除されます。波を避けながら踏んでそのまま移動できます。ガイドがオフのときは白円の数字を隠し、担当の円の縁取りを残します。</p>
+ <p>南北の大波の前半で白円を回収し、2列目の通過後、波の起点を正面にMT左・ST右・ほか6人は中央寄りにY字で設置します。設置後も青牙が残っていたら、リターン発動までに担当の白円を踏んでください。</p>
+ <p>テイカーは波の起点を正面に、タンクは設置場所、D3・D4はタンクより内側です。H1左・H2右・D1左後・D2右後・D3左前・D4右前に散開する練習配置です。</p>
+ <h3>この練習の範囲</h3>
+ <p>非公式の位置取りドリルです。秒数・距離・範囲・ノックバックは練習用の目安です。砂時計の被弾と竜頭の接触は各場面の終了時の立ち位置で判定します。白円は練習用の接触地点に出ます。移動中の被弾、線の長さ、HP・火力・軽減は判定しません。</p>
+ <p>© SQUARE ENIX</p>
+ <p>参考　<a href="https://tuufless.github.io/xivjp/ultimates/fru/04_gaia_and_shiva/" target="_blank" rel="noopener noreferrer">P4の配置図</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p4" target="_blank" rel="noopener noreferrer">ギミックの発動順</a>　<a href="https://note.com/zyoniokun/n/ncf6287dd46e8" target="_blank" rel="noopener noreferrer">処理マクロ</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/15884688/blog/5563704/" target="_blank" rel="noopener noreferrer">時間結晶の立ち位置</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/4323852/blog/5489153/" target="_blank" rel="noopener noreferrer">テイカー散開</a>　<a href="https://fuucdayo.com/battle/5758/" target="_blank" rel="noopener noreferrer">ギミック解説</a></p>`,'<button class="primary" id="got">閉じる</button>');
+ $('#got').onclick=()=>dialog.close()
+};
+$('#setup').onclick=()=>{
+ const currentOpts={...opts,play:demo?'demo':'play'};
+ function box(key,title,choices,random=true){
+   return '<div class="pref"><label for="'+key+'">'+title+'</label><div class="select"><select id="'+key+'" data-param="'+key+'">'+(random?'<option value="any">ランダム</option>':'')+choices.map(([v,label])=>'<option value="'+v+'" '+(currentOpts[key]===String(v)?'selected':'')+'>'+label+'</option>').join('')+'</select></div></div>'
+ }
+ const ewOpt=[[-1,'西'],[1,'東']],nsOpt=[[-1,'北'],[1,'南']];
+ const song='<h3>光と闇の竜詩</h3>'+box('line','自分の担当',[['yes','線あり・塔'],['no','線なし・扇']])+box('shape','線の形',shapes.map((a,i)=>[i,a]))+box('adjust','扇前の調整',[['yes','あり'],['no','なし']])+box('safe','ウィング安置',ewOpt)+box('tank','宵闇の誘導',[[0,'MT'],[1,'ST']],false);
+ const cry='<h3>時間結晶</h3>'+box('effect','自分のデバフ',[[0,'赤ブリザガ'],['rush','赤ブリ・爆走'],['hold','赤ブリ・待機'],[2,'赤エアロガ'],['group','赤風・多人数側'],['solo','赤風・孤独側'],...[4,5,6,7].map(i=>[i,kinds[i]])])+box('purple','紫線',[[-1,'北西・南東'],[1,'北東・南西']])+box('number','自分の青番号',[[1,'① B'],[2,'② 南東'],[3,'③ 南西'],[4,'④ D']])+box('waveX','東西の波の起点',ewOpt)+box('waveY','南北の波の起点',nsOpt);
+ modal('パターン設定',box('play','操作モード',[['play','自分で操作'],['demo','お手本再生']],false)+(mode==='all'?box('spawn','開幕の出現側',nsOpt):'')+(mode==='crystal'?'':song)+(mode==='song'?'':cry)+'<p>操作モードだけを切り替えると、同じ配置で練習とお手本を切り替えられます。赤の動きを指定すると紫線は優先順に合わせて決まります。青牙の4人には攻撃番号が自動で付きます。自分の青番号を指定すると、その番号で練習できます。</p>',
+ '<button class="fine" id="default">初期設定</button><button class="primary" id="apply">適用して再抽選</button>');
+ if(net)$('#play').disabled=true;
+ const samePattern=()=>[...document.querySelectorAll('[data-param]')].every(sel=>sel.id==='play'||sel.value===opts[sel.id]);
+ const changingMode=()=>$('#play').value!==currentOpts.play&&samePattern();
+ function condition(){
+   if(!$('#effect'))return;
+   const e=$('#effect').value;
+   const fix=['rush','hold','group','solo'].includes(e);
+   $('#purple').disabled=fix;
+   $('#number').disabled=fix||e==='0'||e==='2';
+   if(fix)$('#purple').value='any';
+   if($('#number').disabled)$('#number').value='any';
+ }
+ function displayChanges(){
+   condition();
+   $('#apply').textContent=changingMode()?demo?'同じ配置で練習':'同じ配置で見る':'適用して再抽選';
+ }
+ document.querySelectorAll('[data-param]').forEach(sel=>sel.onchange=displayChanges);
+ displayChanges();
+ $('#default').onclick=()=>{document.querySelectorAll('[data-param]').forEach(sel=>sel.value=defaults[sel.dataset.param]??'play');displayChanges()};
+ $('#apply').onclick=()=>{
+   const keep=changingMode();
+   document.querySelectorAll('[data-param]').forEach(sel=>{if(sel.id==='play')demo=sel.value==='demo';else opts[sel.dataset.param]=sel.value});
+   dialog.close();newSet(demo?'お手本モード':'設定を反映しました',!keep,keep)
+ }
+};
+// Single-authority party practice. Only the host simulates movement and impacts.
+let net=null,networkNote='',roomOpen=false,roster=[],viewKey='',lastSend=0,round=0;
+const guests=new Map();
+const visitor=()=>!!net&&!net.host;
+const seats=()=>!net?[]:net.host?[me,...Array.from(guests.values(),a=>a.role)]:roster;
+const occupant=i=>Array.from(guests.values()).find(a=>a.role===i);
+const newActor=(role,point)=>({role,p:[...point],dir:[0,0],dest:null,damage:null,guard:false,until:0,flight:null,back:null});
+const input=m=>net?.send('host',{...m,round});
+function stageActors(retryReturn=false){
+ if(!net?.host)return;
+ round++;
+ for(const [key,a] of guests){
+   const next=newActor(a.role,botStart[a.role]);
+   if(a.damage?.index<idx)next.damage=a.damage;
+   if(s.returnIn)next.back=retryReturn&&a.back?a.back:steps.find(st=>st.id==='place').aim[a.role];
+   if(s.back){next.guard=true;next.until=immunityAfterReturn(2);next.flight=wingPath(next.p,data.c,next.until)}
+   guests.set(key,next);
+ }
+}
+function moveGuests(dt){
+ for(const a of guests.values()){
+   if(a.flight){
+     const frame=wingFrame(a.flight,elapsed);
+     a.p=frame.point;a.guard=elapsed<a.until;
+     if(frame.fall){
+       fail({error:roles[a.role]+'　'+(frame.index+1)+'発目で場外へ',cause:'設置位置とノックバック対策を確認してください。',retry:a.flight[0].blocked?'place':'return'});
+       return;
+     }
+     continue;
+   }
+   if(s.knock?.includes(a.role)&&elapsed<.42)continue;
+   const before=a.p,[x,y]=a.dir,d=Math.hypot(x,y);
+   if(d){a.p=bounded([a.p[0]+x/d*moveSpeed*dt,a.p[1]+y/d*moveSpeed*dt]);a.dest=null}
+   else if(a.dest){a.p=approach(a.p,a.dest,moveSpeed*dt);if(a.p===a.dest)a.dest=null}
+   if(!lead&&marks.collect(s.id,a.role,a.p,before))members();
+ }
+}
+function nextActors(prev,group){
+ for(const a of guests.values()){
+   if(prev.id==='place')a.back=[...a.p];
+   if(!walk||!isWalkStep(prev))a.dest=null;
+   if(s.initial)a.p=[...s.initial[a.role]];
+   if(s.knock?.includes(a.role))a.p=aeroLanding(prev,a.role,a.p,group);
+   if(s.back){
+     a.p=[...(a.back||s.back[a.role])];a.flight=wingPath(a.p,data.c,a.until);
+     a.dir=[0,0];a.dest=null;
+   }else{a.guard=false;a.until=0;a.flight=null}
+ }
+}
+function judgeGuests(group){
+ for(const a of guests.values()){
+   const outcome=resolve(s,a.p,a.role,a.guard,beat,marks,a.damage,group);
+   if(outcome.error){
+     fail({...outcome,error:roles[a.role]+'　'+outcome.error,cause:outcome.cause||'パーティの位置を確認して、同じ配置でもう一度。'});
+     return false;
+   }
+   if(outcome.hit){a.damage={...outcome.hit,index:idx};toast(roles[a.role]+' にダメ低');members()}
+ }
+ return true;
+}
+function roomMessage(key,m){
+ if(!net)return;
+ if(visitor()){
+   if(m.type==='refuse'){leaveRoom(m.reason);return}
+   if(m.type==='view')applyView(m);
+   return;
+ }
+ const actor=guests.get(key);
+ if(m.type==='join'&&!actor){
+   const role=chooseSeat(seats(),m.role);
+   if(role<0||state!=='ready'){
+     net.send(key,{type:'refuse',reason:role<0?'満員です。':'練習中です。ホストがリセットしたら参加できます。'});
+     return;
+   }
+   guests.set(key,newActor(role,botStart[role]));
+   toast(roles[role]+' が参加しました');refreshRoom();lastSend=0;
+   return;
+ }
+ if(!actor)return;
+ if(m.type==='seat'&&state==='ready'&&chooseSeat(seats(),m.role)===m.role){
+   guests.set(key,newActor(m.role,botStart[m.role]));refreshRoom();lastSend=0;return;
+ }
+ if(m.round!==round||state!=='run'||flight)return;
+ if(m.type==='guard'&&canProtect(s,elapsed)&&!actor.guard){
+   actor.guard=true;actor.until=immunityAfterReturn(s.returnIn-elapsed);
+ }else acceptInput(actor,m);
+}
+function streamView(now,poses){
+ if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?45:210))return;
+ lastSend=now;
+ const shared={type:'view',round,mode,idx,elapsed,beat,rate,lead,state,results,streak,poses,
+   taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
+ for(const [key,a] of guests){
+   const sent=net.send(key,{...shared,me:a.role,guard:a.guard,guardUntil:a.until,damage:a.damage,returnPoint:a.back,
+     flight:a.flight,dest:a.dest,...(a.sent===round?{}:{data})});
+   if(sent)a.sent=round;
+ }
+}
+let remoteDown=[],visual=null;
+function applyView(m){
+ if(!Number.isInteger(m.me)||!roles[m.me]||!['song','all','crystal'].includes(m.mode)||!['ready','run','pause','fail','done'].includes(m.state))return;
+ if(!Array.isArray(m.poses)||m.poses.length!==8||!m.poses.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.hypot(...p)<150))return;
+ if(m.data){
+   mode=m.mode;data=m.data;steps=build(mode,data);round=m.round;
+   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+ }else if(round!==m.round)return;
+ if(!steps[m.idx])return;
+ const change=m.me!==me||idx!==m.idx||m.data;
+ const prior=state;
+ const oldDamage=damage;
+ me=m.me;idx=m.idx;s=steps[idx];state=m.state;elapsed=m.elapsed;beat=m.beat;rate=m.rate;lead=m.lead;
+ guard=m.guard;guardUntil=m.guardUntil;flight=m.flight;returnPoint=m.returnPoint;failure=m.failure;damage=m.damage;
+ streak=m.streak;results=m.results.map(value=>['good','hurt','bad'].includes(value)?value:'');roster=m.roster;repeatPattern=m.repeatPattern;remoteDown=m.downs;
+ live=m.poses[me];dest=m.dest;lastPoses=m.poses;
+ if(!visual||change||state!=='run')visual=m.poses;
+ if(change||!marks)marks=createMarkers(data.c,me);
+ marks.taken=new Set(m.taken);
+ if(damage&&!oldDamage)addHit(damage);
+ if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
+ if(state!=='run')keys.clear();
+ const token=JSON.stringify([round,state,me,idx,beat,!!lead,guard,m.taken,roster,rate,remoteDown]);
+ if(token!==viewKey){
+   viewKey=token;$('#speed').value=String(rate);update();
+   if(change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
+   if(state==='run')ping(660);
+ }else clockText();
+}
+function drawGuest(now){
+ if(!visual)return;
+ const f=Math.min(1,Math.max(0,(now-last)/45));last=now;
+ visual=lastPoses.map((p,i)=>mix(visual[i],p,f));
+ const target=state!=='done'&&!flight;
+ render({preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
+   guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show:target&&guide,
+   inside:!assess(s,live,me,guard,s.id==='place'?1:beat)});
+}
+function dropped(key){
+ if(visitor()){leaveRoom('ホストとの接続が終了しました');return}
+ const a=guests.get(key);if(!a)return;
+ if(walk)walk.poses[a.role]=a.p;
+ guests.delete(key);toast(roles[a.role]+' はNPCに交代しました');refreshRoom();
+}
+function chooseRole(i){
+ if(!net){setRole(i);return}
+ if(state!=='ready'){toast('ロール変更は待機中にできます');return}
+ if(seats().includes(i))return;
+ if(visitor())input({type:'seat',role:i});
+ else{setRole(i);refreshRoom()}
+}
+function refreshRoom(){members();clockText();roomControls()}
+function roomControls(){
+ const other=visitor(),occupied=seats();
+ $('#room span').textContent=net?'ルーム '+occupied.length+'/8':'ルーム';
+ $('#room').classList.toggle('on',!!net);
+ $('#partyLabel').textContent=net?'参加 '+occupied.length+' / 8':'選択で交代';
+ for(const b of document.querySelectorAll('[data-mode],#speed,#roll,#reset,#setup,#list button'))b.disabled=other;
+ $('#speed option[value="0"]').disabled=!!net;
+ btn.disabled=other;
+ if(other)btn.innerHTML=icon('group')+(state==='run'?'ホストと同期中':state==='fail'?'ホストの再挑戦待ち':'ホストの操作待ち');
+ if(net)$('#spaceLabel').textContent=other?'ホストが進行':'開始 / 停止';
+ if(!roomOpen||!dialog.open||!net||!$('#roomSeats'))return;
+ $('#roomStatus').textContent=networkNote;
+ $('#roomCount').textContent=occupied.length+' / 8人';
+ $('#roomSeats').innerHTML=roles.map((r,i)=>{
+   const busy=occupied.includes(i),self=i===me;
+   const label=busy?(i===occupied[0]?(self?'自分・ホスト':'ホスト'):self?'自分':'参加中'):'NPC';
+   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+jobs[i][2]+'</span><small>'+label+'</small></button>'
+ }).join('');
+}
+function leaveRoom(msg){
+ const wasHost=net?.host;
+ net?.close();net=null;guests.clear();roster=[];viewKey='';visual=null;remoteDown=[];roomOpen=false;
+ if(dialog.open)dialog.close();
+ if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search);
+ demo=false;newSet(msg|| (wasHost?'ルームを終了しました':'ルームから退出しました'));
+}
+function openLobby(){
+ roomOpen=true;
+ if(!net){
+   modal('パーティ練習',
+     '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">接続にはPeerJS CloudとWebRTCを使用します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
+     '<button class="primary" id="makeRoom">ルームを作成</button>');
+   const field=$('#joinCode');
+   if(validCode(roomCode(location.hash)))field.value=roomCode(location.hash);
+   $('#makeRoom').onclick=()=>startRoom('');
+   $('#join').onclick=()=>{
+     const code=roomCode(field.value);
+     if(!validCode(code)){$('#joinError').textContent='10文字の招待コードを確認してください。';return}
+     startRoom(code);
+   };
+   field.onkeydown=e=>{if(e.key==='Enter')$('#join').click()};
+   return;
+ }
+ const host=net.host;
+ modal(host?'ルームを管理':'パーティ練習',
+   '<div class="invite"><div><small>招待コード</small><strong id="inviteCode"></strong></div><button class="fine" id="copyInvite">招待リンクをコピー</button></div><p id="roomStatus" role="status"></p><div class="roomHead"><b>担当ロール</b><span id="roomCount"></span></div><div id="roomSeats"></div><p class="smallNote">待機中に空き枠を選ぶと交代できます。'+(host?'全員が揃ったら画面を閉じて「練習開始」。開始・停止・再挑戦はホストが操作します。':'開始と進行はホストが操作します。自分の移動とノックバック対策を担当してください。')+'</p>',
+   '<button class="fine" id="exitRoom">'+(host?'ルームを終了':'退出する')+'</button><button class="primary" id="toBoard">盤面へ</button>');
+ $('#inviteCode').textContent=net.room;
+ $('#roomSeats').onclick=e=>{const b=e.target.closest('[data-seat]');if(b)chooseRole(Number(b.dataset.seat))};
+ $('#exitRoom').onclick=()=>leaveRoom();
+ $('#toBoard').onclick=()=>dialog.close();
+ $('#copyInvite').onclick=async()=>{
+   const link=location.origin+location.pathname+'#room='+net.room;
+   try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
+   catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
+ };
+ roomControls();
+}
+function startRoom(code){
+ dialog.close();demo=false;
+ rate=rate||1;$('#speed').value=String(rate);
+ newSet('',false);
+ networkNote=code?'ホストに接続中…':'オンライン接続を準備中…';
+ net=connectRoom({code,role:me,receive:roomMessage,drop:dropped,status:(note,failed)=>{
+    networkNote=note;
+    if(failed&&visitor()){
+      const retry=net.room;
+      leaveRoom();openLobby();$('#joinCode').value=retry;$('#joinError').textContent=note;
+      return;
     }
-  });
-  window.addEventListener('keyup', ev => keys.delete(ev.code));
-  window.addEventListener('blur', () => keys.clear());
+    if($('#roomStatus'))$('#roomStatus').textContent=note;
+ }});
+ viewKey='';visual=null;roster=[];lastSend=0;
+ refreshRoom();openLobby();
+}
+function sendKeys(){
+ if(!visitor())return;
+ const dir=[0,0];for(const key of keys){dir[0]+=keyMap[key][0];dir[1]+=keyMap[key][1]}
+ input({type:'keys',dir});
+}
+window.addEventListener('pagehide',()=>net?.close());
+dialog.addEventListener('close',()=>{if(!dialog.open)roomOpen=false});
+$('#room').onclick=openLobby;
 
-  function readInput() {
-    let dx = 0, dy = 0;
-    if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) dy += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
-    sim.input = { dx, dy, sprint: touchSprint || keys.has('ShiftLeft') || keys.has('ShiftRight') };
-  }
-
-  // ---- main loop ----
-  function loop(now) {
-    let dt = Math.min(1 / 30, (now - last) / 1000);
-    last = now;
-    if (running && !paused && !sim.done) {
-      readInput();
-      sim.update(dt * timeScale);
-    }
-    draw();
-    updatePanel();
-    requestAnimationFrame(loop);
-  }
-
-  // ---- panel ----
-  function updatePanel() {
-    const t = sim.t;
-    ui.stTime.textContent = (t < 0 ? `詠唱 ${(-t).toFixed(1)}s` : `${t.toFixed(1)}s`);
-    ui.stPhase.textContent = PHASE_NAME[sim.phaseKey(t)] + (sim.done ? '（終了）' : '');
-    if (sim.user >= 0) {
-      const u = sim.user;
-      const parts = [];
-      if (t >= 0) {
-        if (sim.isTethered(u)) parts.push(`光の鎖（相手: ${sim.partnersOf(u).map(i => ROLES[i]).join(', ')}）`);
-        if (sim.sc.water.includes(u)) parts.push('ウォタガ（頭割り）');
-        if (sim.sc.taker === u && t >= CFG.T.TAKER_MARK && t < CFG.T.TAKER) parts.push('スピリットテイカー対象');
-      }
-      ui.stDebuff.textContent = parts.length ? parts.join(' / ') : (t < 0 ? '（詠唱完了後に付与）' : 'なし');
-      ui.stHint.textContent = running ? sim.hintText(u) : '「開始」を押してください';
-    } else {
-      ui.stDebuff.textContent = '観戦モード';
-      ui.stHint.textContent = running ? '全員 AI が処理します' : '「開始」を押してください';
-    }
-    // log
-    while (loggedCount < sim.log.length) {
-      const l = sim.log[loggedCount++];
-      const li = document.createElement('li');
-      li.className = l.type;
-      li.innerHTML = `<span class="t">${l.t < 0 ? '-' : l.t.toFixed(1) + 's'}</span>${escapeHtml(l.text)}`;
-      ui.log.appendChild(li);
-      ui.log.scrollTop = ui.log.scrollHeight;
-    }
-    // result
-    if (sim.done && ui.result.classList.contains('hidden')) {
-      const r = sim.result;
-      ui.result.classList.remove('hidden');
-      ui.result.classList.toggle('ok', r.success);
-      ui.result.classList.toggle('fail', !r.success);
-      let html = `<h3>${r.success ? 'クリア！ 全員ノーミス' : 'ミスあり'}</h3>`;
-      if (!r.success) {
-        html += '<ul>';
-        if (sim.user >= 0 && sim.fails[sim.user].length) html += `<li><b>自分（${ROLES[sim.user]}）:</b> ${sim.fails[sim.user].map(escapeHtml).join(' / ')}</li>`;
-        for (const fp of r.failedPlayers) if (fp.i !== sim.user) html += `<li>${ROLES[fp.i]}: ${fp.f.map(escapeHtml).join(' / ')}</li>`;
-        for (const rf of r.raidFails) html += `<li>${escapeHtml(rf)}</li>`;
-        html += '</ul>';
-      }
-      ui.result.innerHTML = html;
-      ui.start.textContent = 'もう一度';
-      running = false;
-    }
-  }
-  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-
-  // ---- drawing ----
-  function circle(p, r, fill, stroke, lw) {
-    const c = toPx(p);
-    ctx.beginPath(); ctx.arc(c.x, c.y, r * SCALE, 0, Math.PI * 2);
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.5; ctx.stroke(); }
-  }
-  function text(str, p, color, size, dy) {
-    const c = toPx(p);
-    ctx.fillStyle = color; ctx.font = `${size || 12}px "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(str, c.x, c.y + (dy || 0));
-  }
-  function clipArena() {
-    const c = toPx({ x: 0, y: 0 });
-    ctx.beginPath(); ctx.arc(c.x, c.y, CFG.R * SCALE, 0, Math.PI * 2); ctx.clip();
-  }
-  function cone(from, ang, half, len, fill) {
-    const c = toPx(from);
-    ctx.beginPath();
-    ctx.moveTo(c.x, c.y);
-    ctx.arc(c.x, c.y, len * SCALE, ang - half, ang + half);
-    ctx.closePath();
-    ctx.fillStyle = fill; ctx.fill();
-  }
-  function halfPlane(side, fill) {
-    ctx.save(); clipArena();
-    ctx.fillStyle = fill;
-    if (side === 'E') ctx.fillRect(SIZE / 2, 0, SIZE / 2, SIZE); else ctx.fillRect(0, 0, SIZE / 2, SIZE);
-    ctx.restore();
-  }
-
-  function draw() {
-    const t = sim.t, T = CFG.T;
-    const dpr = canvas.width / SIZE;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, SIZE, SIZE);
-    const showHint = ui.hint.checked && sim.user >= 0;
-
-    window.EdenArena.blitFloor(ctx, SIZE, dpr, CFG.R, SCALE);
-    if (showHint && t >= T.WING_CAST && t < T.WING) halfPlane(sim.sc.wingCleave, 'rgba(255,120,80,0.10)');
-    window.EdenArena.drawWaymarks(ctx, toPx);
-
-    // towers
-    if (t >= T.TOWER_SPAWN && t < T.TOWER) {
-      CFG.TOWERS.forEach(tw => {
-        const inside = sim.players.filter(p => dist(p, tw) <= CFG.TOWER_R).length;
-        circle(tw, CFG.TOWER_R, 'rgba(255,220,100,0.18)', 'rgba(255,220,100,0.9)', 2);
-        circle(tw, 0.8, 'rgba(255,240,160,0.8)');
-        text(`${inside}/${CFG.TOWER_NEED}`, tw, '#fff3c4', 13, -CFG.TOWER_R * SCALE - 10);
-      });
-    }
-
-    // cones
-    if (t >= T.CONE_TELEGRAPH && t < T.TOWER) {
-      for (const i of sim.nearestToUsurper(CFG.CONE_COUNT)) {
-        const ang = angleOf(CFG.USURPER, sim.players[i]);
-        cone(CFG.USURPER, ang, CFG.CONE_HALF, CFG.R + 1, 'rgba(255,170,60,0.22)');
-      }
-    } else if (sim.cones && t < sim.coneUntil) {
-      for (const c of sim.cones) cone(CFG.USURPER, c.ang, CFG.CONE_HALF, CFG.R + 1, 'rgba(255,170,60,0.5)');
-    }
-
-    // effects
-    for (const ef of sim.effects) {
-      if (ef.type === 'circle') circle(ef.pos, ef.r, ef.color);
-      else if (ef.type === 'half') halfPlane(ef.side, ef.color);
-    }
-
-    // tethers
-    if (t >= T.DEBUFF && t < T.END) {
-      for (const e of sim.edges) {
-        if (e.broken) continue;
-        const a = toPx(sim.players[e.a]), b = toPx(sim.players[e.b]);
-        const d = dist(sim.players[e.a], sim.players[e.b]);
-        const danger = d < CFG.TETHER_MIN + 1.5;
-        ctx.strokeStyle = danger ? 'rgba(255,80,80,0.95)' : 'rgba(255,240,160,0.75)';
-        ctx.lineWidth = danger ? 3 : 2;
-        ctx.setLineDash(danger ? [6, 4] : []);
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        ctx.setLineDash([]);
-      }
-    }
-
-    // bosses
-    const U = CFG.USURPER;
-    ctx.setLineDash([4, 4]);
-    circle(U, CFG.USURPER_HITBOX, 'rgba(140,200,255,0.06)', 'rgba(140,200,255,0.45)', 1.5);
-    ctx.setLineDash([]);
-    if (t >= T.WING_CAST && t < T.WING) drawWings(U, sim.sc.wingCleave);
-    circle(U, 1.5, '#9fd3ff', '#e8f6ff', 2);
-    text('リーン', { x: U.x, y: U.y }, '#dff1ff', 12, -1.5 * SCALE - 10);
-    const O = sim.oracle;
-    circle(O, 1.2, '#5b2d8f', '#c9a4ff', 2);
-    text('ガイア', O, '#e7d7ff', 12, 1.2 * SCALE + 10);
-
-    // hint: assigned position
-    if (showHint && running && !sim.done) {
-      const u = sim.user;
-      const k = sim.phaseKey(t);
-      let target = sim.assignedPos(u, t);
-      if (k === 'A' && sim.as.waypoint[u] && dist(sim.players[u], sim.as.waypoint[u]) >= 1.0 && !sim.ai[u].wpDone && dist(sim.players[u], target) > 6) {
-        // 迂回推奨ポイントも薄く表示
-        ctx.setLineDash([3, 3]);
-        circle(sim.as.waypoint[u], 0.9, null, 'rgba(255,255,255,0.4)', 1.5);
-        ctx.setLineDash([]);
-      }
-      if (target) {
-        ctx.setLineDash([5, 4]);
-        circle(target, 1.3, 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.85)', 2);
-        ctx.setLineDash([]);
-        const a = toPx(sim.players[u]), b = toPx(target);
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      }
-    }
-
-    // players
-    for (let i = 0; i < 8; i++) {
-      const p = sim.players[i];
-      const isUser = i === sim.user;
-      if (t >= T.DEBUFF && t < T.END && sim.isTethered(i)) circle(p, 1.05, null, 'rgba(255,240,160,0.9)', 2);
-      circle(p, 0.7, ROLE_COLOR[ROLE_TYPE[i]], isUser ? '#ffffff' : 'rgba(0,0,0,0.6)', isUser ? 3 : 1.5);
-      text(ROLES[i], p, '#ffffff', 11, 0);
-      if (isUser) text('YOU', p, '#ffffff', 10, 0.7 * SCALE + 9);
-      if (t >= T.DEBUFF && sim.sc.water.includes(i) && t < T.WING) {
-        const c = toPx(p);
-        ctx.fillStyle = '#4da3ff'; ctx.beginPath(); ctx.arc(c.x, c.y - 0.7 * SCALE - 12, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('水', c.x, c.y - 0.7 * SCALE - 12);
-      }
-      if (sim.sc.taker === i && t >= T.TAKER_MARK && t < T.TAKER) {
-        const c = toPx(p);
-        ctx.strokeStyle = '#c77dff'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(c.x, c.y, 0.7 * SCALE + 6 + Math.sin(t * 10) * 2, 0, Math.PI * 2); ctx.stroke();
-        text('テイカー', p, '#e3c6ff', 11, -0.7 * SCALE - 26);
-      }
-      if (sim.fails[i].length) {
-        const c = toPx(p);
-        ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(c.x - 9, c.y - 9); ctx.lineTo(c.x + 9, c.y + 9); ctx.moveTo(c.x + 9, c.y - 9); ctx.lineTo(c.x - 9, c.y + 9); ctx.stroke();
-      }
-    }
-
-    drawHud();
-  }
-
-  function drawWings(U, cleave) {
-    const c = toPx(U);
-    const wing = (dir, lit) => {
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.scale(dir, 1);
-      ctx.beginPath();
-      ctx.moveTo(1.2 * SCALE, 0);
-      ctx.quadraticCurveTo(4 * SCALE, -3.5 * SCALE, 7 * SCALE, -2.5 * SCALE);
-      ctx.quadraticCurveTo(5 * SCALE, -0.5 * SCALE, 6.5 * SCALE, 1.5 * SCALE);
-      ctx.quadraticCurveTo(3.5 * SCALE, 0.5 * SCALE, 1.2 * SCALE, 1.2 * SCALE);
-      ctx.closePath();
-      if (lit) {
-        ctx.shadowColor = '#fff2a8'; ctx.shadowBlur = 25;
-        ctx.fillStyle = 'rgba(255,245,180,0.95)';
-      } else {
-        ctx.fillStyle = 'rgba(150,170,200,0.35)';
-      }
-      ctx.fill();
-      ctx.restore();
-    };
-    wing(1, cleave === 'E');
-    wing(-1, cleave === 'W');
-  }
-
-  function wrapText(str, maxW, font) {
-    ctx.font = font;
-    const lines = []; let cur = '';
-    for (const ch of String(str)) {
-      if (ch === '\n') { lines.push(cur); cur = ''; continue; }
-      if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch; } else cur += ch;
-    }
-    if (cur) lines.push(cur);
-    return lines;
-  }
-
-  function drawHud() {
-    const t = sim.t, T = CFG.T;
-    // time
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '14px "Segoe UI", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(t < 0 ? `詠唱中 ${(-t).toFixed(1)}s` : `T+${t.toFixed(1)}s`, 12, 10);
-    ctx.fillText(PHASE_NAME[sim.phaseKey(t)], 12, 30);
-    // cast bar
-    let cast = null;
-    if (t < T.DEBUFF) cast = ['光と闇の竜詩', (t - T.START) / (T.DEBUFF - T.START)];
-    else if (t >= T.WING_CAST && t < T.WING) cast = ['ホーリーウィング', (t - T.WING_CAST) / (T.WING - T.WING_CAST)];
-    else if (t >= T.DANCE_CAST && t < T.DANCE1) cast = ['宵闇の舞踏技', (t - T.DANCE_CAST) / (T.DANCE1 - T.DANCE_CAST)];
-    else if (t >= T.CONE_TELEGRAPH && t < T.TOWER) cast = ['光の道（扇）/ 塔', (t - T.CONE_TELEGRAPH) / (T.TOWER - T.CONE_TELEGRAPH)];
-    if (cast) {
-      const w = 260, h = 14, x = SIZE / 2 - w / 2, y = 12;
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#f2c94c'; ctx.fillRect(x, y, w * Math.max(0, Math.min(1, cast[1])), h);
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h);
-      ctx.fillStyle = '#fff'; ctx.font = '13px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText(cast[0], SIZE / 2, y + h + 4);
-    }
-    // compass
-    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '12px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-    ctx.fillText('北↑ / 東→', SIZE - 12, 10);
-    // やること（フィールド下部）
-    if (ui.hint.checked && running && !sim.done && sim.user >= 0) {
-      const lines = wrapText(sim.hintText(sim.user), SIZE - 32, '15px "Segoe UI", sans-serif').slice(0, 3);
-      const lh = 20, h = lines.length * lh + 12, y0 = SIZE - h - 8;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(8, y0, SIZE - 16, h);
-      ctx.fillStyle = '#ffe08a'; ctx.font = '15px "Segoe UI", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      lines.forEach((ln, k) => ctx.fillText(ln, 16, y0 + 6 + k * lh));
-    }
-    if (!running && !sim.done) {
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, SIZE / 2 - 24, SIZE, 48);
-      ctx.fillStyle = '#fff'; ctx.font = '18px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('「開始」を押すと詠唱が始まります', SIZE / 2, SIZE / 2);
-    } else if (paused) {
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, SIZE / 2 - 24, SIZE, 48);
-      ctx.fillStyle = '#fff'; ctx.font = '18px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('一時停止中（Space で再開）', SIZE / 2, SIZE / 2);
-    }
-  }
-
-  CFG.TETHER_MIN = parseFloat(ui.tether.value);
-  window.DragonsongApp = { get sim() { return sim; } };
-  newSim();
-  requestAnimationFrame(loop);
-})();
+let handler;
+window.addEventListener('resize',()=>{clearTimeout(handler);handler=setTimeout(resize,140)});
+resize();ready();requestAnimationFrame(frame);
+if('ResizeObserver' in window)new ResizeObserver(()=>{clearTimeout(handler);handler=setTimeout(resize,85)}).observe($('.board'));
+if(location.hash.startsWith('#room=')&&validCode(roomCode(location.hash)))openLobby();

@@ -1,0 +1,438 @@
+import {bindTimers} from './effects.js?v=14';
+// Coordinates are arena-relative, east and south positive.
+export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
+// FRU: arena radius 20m. All eight waymarks lie on a 10m circle.
+// https://tuufless.github.io/xivjp/ultimates/fru/#markers
+export const arenaRadius=100;
+// Approximate resolution times after Return. The first attack is E/W, then N/S.
+// https://naurffxiv.com/ultimate/fru/guide/p4
+export const wingTiming={hits:[4,8],travel:.6,end:9,immunity:6};
+export function wingTarget(p,axis,source){
+ const to=[...p];
+ to[axis]-=source*arenaRadius;
+ return to;
+}
+export const waymarkOrder='A1B2C3D4';
+const w=arenaRadius*10/20,diagonal=w*Math.SQRT1_2;
+export const waymarks={
+ A:[0,-w],1:[diagonal,-diagonal],B:[w,0],2:[diagonal,diagonal],
+ C:[0,w],3:[-diagonal,diagonal],D:[-w,0],4:[-diagonal,-diagonal]
+};
+export const kinds=['赤ブリザガ','赤ブリザガ','赤エアロガ','赤エアロガ','青エラプション','青ウォタガ','青ホーリー','青ブリザガ'];
+export const priorities=[2,0,1,4,5,6,7,3];
+export const shapes=['リボン','四角','砂時計'];
+export const defaults={line:'any',shape:'any',adjust:'any',safe:'any',effect:'any',purple:'any',number:'any',waveX:'any',waveY:'any',spawn:'any',tank:'0'};
+// Six etched circles on the supplied 1440px floor: centres 396px from the middle,
+// radii 432px. Their positions rotate around the centre of the arena.
+const metre=arenaRadius/20;
+// Practice dimensions estimated from the XIVJP Darklit Dragonsong diagrams.
+// The spread margin deliberately covers any of the eight possible jump targets.
+export const coneHalfAngle=Math.PI/6;
+export const takerRadius=6*metre;
+export const fragment=[0,-16*metre],fragmentRadius=3.5*metre;
+export const spreadTolerance=1.5*metre;
+export function fanTargets(positions){
+ return positions.map(([x,y],i)=>({i,r:x*x+y*y,angle:Math.atan2(y,x)}))
+   .sort((a,b)=>a.r-b.r||a.i-b.i).slice(0,4);
+}
+function angleGap(a,b){
+ return Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+}
+function fanError(s,positions){
+ const targets=fanTargets(positions);
+ for(const {i,r,angle} of targets){
+   if(!s.fans.includes(i))return roles[i]+' が塔と扇の両方の対象です';
+   if(r<1)return '中央から離れて扇を誘導';
+   if(angleGap(angle,-Math.PI/2)<=coneHalfAngle+Math.asin(fragmentRadius/Math.abs(fragment[1])))return '扇が北の欠片に当たります';
+   for(const [j,[x,y]] of positions.entries()){
+     if(i!==j&&angleGap(Math.atan2(y,x),angle)<=coneHalfAngle+1e-8)
+       return roles[i]+' の扇が '+roles[j]+' に重なります';
+   }
+ }
+ return '';
+}
+export function takerError(positions,target){
+ const p=positions[target];
+ if(dist(p,fragment)<=takerRadius+fragmentRadius)return 'テイカーが北の欠片に当たります';
+ const j=positions.findIndex((other,i)=>i!==target&&dist(p,other)<=takerRadius+1e-6);
+ return j<0?'':roles[target]+' のテイカーに '+roles[j]+' が巻き込まれます';
+}
+export const maelstromRadius=12*metre;
+export const towerRadius=15,shareRadius=21,waterRadius=18,holyRadius=20,aeroRadius=23;
+// Each wait/cross step contains two hits of the same travelling wave.
+// The renderer and the judge must use the same band, including on pause.
+function wavePair(axis,source,first){
+ return {axis,source,first,split:first===1?1/3:1/2};
+}
+export function waveBand(wave,beat){
+ const {axis,source,first}=wave;
+ const width=arenaRadius/2;
+ const centre=source*(arenaRadius-(first+beat-.5)*width);
+ return {axis,source,width,centre};
+}
+function glassPairs(u){
+ const r=11*metre,dx=u*r*Math.sqrt(3)/2,dy=r/2;
+ return {
+   yellow:{label:'黄線',points:[[0,-r],[0,r]]},
+   plain:{label:'無色',points:[[-dx,-dy],[dx,dy]]},
+   purple:{label:'紫線',points:[[dx,-dy],[-dx,dy]]}
+ };
+}
+// One continuous practice orbit. The point being followed is the nose.
+// Clockwise is east from north. White circles stay at the contact points.
+export const dragonRadius=12*metre;
+const iceAngle=Math.PI/2,windAngle=3*Math.PI/4;
+const atAngle=(side,angle,radius=dragonRadius)=>[side*radius*Math.sin(angle),-radius*Math.cos(angle)];
+export const orbs=[atAngle(1,iceAngle),atAngle(1,windAngle),atAngle(-1,windAngle),atAngle(-1,iceAngle)];
+export const orbRadius=6;
+export const orbLabels=['B（東）','2（南東）','3（南西）','D（西）'];
+function bindCrystalSteps(list,u){
+ const {yellow,plain,purple}=glassPairs(u);
+ const byId=id=>list.find(s=>s.id===id);
+ const clocks=byId('clocks'),aero=byId('aero'),holy=byId('holy'),head=byId('head'),wave=byId('wave1');
+ clocks.blast=yellow;holy.blast=plain;wave.blast=purple;
+ // Six physical clocks stay on the field through the final Maelstrom.
+ // Derive state from the step, so a timeline jump or retry needs no history.
+ const resolved=new Set();
+ for(const s of [clocks,aero,holy,head,wave]){
+   s.glasses=Object.entries({yellow,plain,purple}).flatMap(([kind,pair])=>
+     pair.points.map(point=>({point,kind,spent:resolved.has(pair),firing:s.blast===pair})));
+   if(s.blast)resolved.add(s.blast);
+ }
+ const spawn=3;
+ const ice=clocks.sec+aero.sec,wind=ice+holy.sec+head.sec;
+ let start=0;
+ for(const s of [clocks,aero,holy,head]){
+   s.orbit={start,spawn,ice,wind};
+   start+=s.sec;
+ }
+}
+export function dragonAt(s,q,side){
+ if(!s.orbit)return null;
+ const {start,spawn,ice,wind}=s.orbit;
+ const t=start+s.sec*Math.max(0,Math.min(1,q));
+ if(t<spawn)return null;
+ const small=start>=ice;
+ const angle=small?iceAngle+(windAngle-iceAngle)*(t-ice)/(wind-ice):iceAngle*(t-spawn)/(ice-spawn);
+ return {point:atAngle(side,angle),angle,small,heading:side===1?angle:Math.PI-angle};
+}
+export const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+export const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+// The south and adjacent hourglass arcs meet on the 5/7 o'clock rays
+// just beyond the arena. Aim just inside the rim (XIVJP, steps 14–15).
+const petalTip=side=>atAngle(side,5*Math.PI/6,arenaRadius-3);
+const along=(from,to,length)=>mix(from,to,length/Math.max(dist(from,to),1e-6));
+// Practice distance chosen to reach the opposite Holy group from the petal.
+const push=(red,blue)=>along(blue,red,-158);
+export function aeroLanding(s,i,p,group){
+ const red=i===s.caster?p:s.aim[s.caster];
+ const blue=s.riders.includes(i)?p:s.launch;
+ return push(red,blue);
+}
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const sign=v=>v==='any'?pick([-1,1]):Number(v);
+const all=f=>roles.map((r,i)=>f(i));
+export const ew=x=>x<0?'西':'東',ns=y=>y<0?'北':'南';
+// H1 H2 MT ST above D1 D2 D3 D4. The middle pair bows outward so
+// horizontal tethers clear the two inner players instead of running through them.
+const lineStart=[[12,-30],[36,-19],[-36,-19],[-12,-30],[-36,19],[-12,30],[12,30],[36,19]];
+
+const pairs=(indices)=>indices.flatMap((a,i)=>indices.slice(i+1).map(b=>[a,b]));
+const possibleLines=[2,3].flatMap(h=>[0,1].flatMap(t=>pairs([4,5,6,7]).map(ds=>[h,t,...ds])));
+function drawLines(opts,me){
+ const lines=pick(possibleLines.filter(group=>opts.line==='any'||group.includes(me)===(opts.line==='yes')));
+ const fans=[2,3,0,1,4,5,6,7].filter(i=>!lines.includes(i));
+ const shape=opts.shape==='any'?pick([0,1,2]):Number(opts.shape);
+ const towers=lines.slice();
+ if(shape){const j=shape===1?3:2;[towers[1],towers[j]]=[towers[j],towers[1]]}
+ const adjust=opts.adjust==='any'?pick([false,true]):opts.adjust==='yes';
+ const ta=pick([0,1,2,3]);
+ const fa=pick([0,1])+((ta<2)===adjust?0:2);
+ const water=[towers[ta],fans[fa]], before=fans.slice();
+ if(adjust)[fans[fa],fans[fa^2]]=[fans[fa^2],fans[fa]];
+ const edges=[[0,2,1,3],[0,1,3,2],[0,1,2,3]][shape].map(j=>lines[j]);
+ return {lines,shape,towers,fans,before,water,edges,adjust,safe:sign(opts.safe),taker:pick([0,1,2,3,4,5,6,7]),tank:Number(opts.tank),spawn:sign(opts.spawn)};
+}
+function drawEffects(opts,me){
+ let u=sign(opts.purple);
+ const n=sign(opts.waveY),x=sign(opts.waveX);
+ const fixedRoutes={rush:0,hold:0,solo:2,group:2};
+ const set=fixedRoutes[opts.effect]??(opts.effect==='any'&&opts.number!=='any'?pick([4,5,6,7]):opts.effect);
+ const available=shuffle([0,1,2,3,4,5,6,7].filter(i=>i!==me));
+ const order=shuffle([...available,me]);
+ if(set!=='any'){
+   const fixed=Number(set),prior=order.indexOf(me);
+   [order[fixed],order[prior]]=[me,order[fixed]];
+ }
+ for(const a of [0,2]){
+   if(priorities.indexOf(order[a])>priorities.indexOf(order[a+1]))[order[a],order[a+1]]=[order[a+1],order[a]];
+ }
+ if(opts.effect in fixedRoutes){
+   const side=order.indexOf(me)%2?1:-1;
+   u=(opts.effect==='rush'||opts.effect==='group')?-side:side;
+ }
+ let numbers=shuffle(order.slice(4));
+ if(opts.number!=='any'&&numbers.includes(me)){
+   const idx=Number(opts.number)-1,prior=numbers.indexOf(me);
+   [numbers[idx],numbers[prior]]=[me,numbers[idx]];
+ }
+ const quietus=shuffle(order).slice(0,3);
+ return {u,n,x,order,numbers,quietus,taker:pick([0,1,2,3,4,5,6,7])};
+}
+export function generate(opts,me){
+ return {l:drawLines(opts,me),c:drawEffects(opts,me)};
+}
+const compass=([x,y])=>(Math.abs(y)>5?ns(y):'')+(Math.abs(x)>5?ew(x):'')||'中央';
+function stack(ids,[cx,cy],spacing=7){
+ // Separate labels in a shared stack while keeping all members near its center.
+ const radius=ids.length<=2?spacing:ids.length===4?10:ids.length===5?11:ids.length===6?12:ids.length===7?13.6:14.9;
+ return i=>{
+   const j=ids.indexOf(i);
+   if(j<0)return [cx,cy];
+   const a=(j+.5)*Math.PI*2/ids.length-Math.PI/2;
+   return [cx+radius*Math.cos(a),cy+radius*Math.sin(a)]
+ };
+}
+const spread=(ids,points)=>i=>points[ids.indexOf(i)];
+const center=all(stack([0,1,2,3,4,5,6,7],[0,0]));
+function makeStep(id,label,sec,pos,guide,radius=11,more={}){
+ return {id,label,sec,pos,guide,radius,aim:pos,...more};
+}
+export function build(mode,caseData){
+ const list=[],{l,c}=caseData;
+ const add=(...a)=>list.push(makeStep(...a));
+ const slot=i=>l.towers.includes(i)?l.towers.indexOf(i):l.fans.indexOf(i);
+ const tier=i=>slot(i)<2?-1:1;
+ const flank=i=>slot(i)%2===0?-1:1;
+ const line=i=>l.lines.includes(i);
+ const group=y=>all(i=>i).filter(i=>tier(i)===y);
+ const unity=(num)=>{
+   const tank=num===1?0:1,who=roles[tank],other=all(i=>i).filter(i=>i!==tank);
+   const solo=[0,57],gather=stack(other,[0,0],8);
+   const akh=makeStep('akh'+num,'アク・モーン '+(num===1?'Ⅰ':'Ⅱ'),4.5,all(i=>i===tank?solo:gather(i)),
+    i=>i===tank?'南で単独受け。中央の7人から離れて、4連撃に備える。':who+' が南で単独受け。残りの7人は中央で頭割り。',15,
+    {aim:all(i=>i===tank?solo:[0,0]),tank});
+   const afah=makeStep('afah'+num,'モーン・アファー '+(num===1?'Ⅰ':'Ⅱ'),3.5,center,()=> '中央で8人頭割り。実戦では2体のHP差にも注意。',15,{aim:all(()=>[0,0])});
+   return [akh,afah];
+ };
+ if(mode==='all'){
+   const y=l.spawn;
+   const marks=y<0?['4','1']:['3','2'];
+   const mark=i=>marks[i%2];
+   const bait=i=>{
+     const [x,z]=waymarks[mark(i)];
+     return [x,z+(y<0?3.5:0)];
+   };
+   add('bait','アク・ラーイ誘導',5,all(i=>stack([0,2,4,6].includes(i)?[0,2,4,6]:[1,3,5,7],bait(i))(i)),
+    i=>ns(y)+'出現。'+compass(bait(i))+'の'+mark(i)+'マーカー'+(y<0?'内の南寄りに集合。北の欠片を避ける。':'に集合。'),13,{aim:all(bait),marks:all(mark)});
+   add('open','南北整列',4.5,lineStart,i=>'設置した円を離れる。'+(i<4?'北で左から H1・H2・MT・ST':'南で左から D1・D2・D3・D4')+' の順に整列。',9);
+ }
+ if(mode!=='crystal'){
+  const tower=i=>[flank(i)*7,tier(i)*53];
+  const fan=i=>[flank(i)*17,tier(i)*12];
+  const lead=i=>{
+   const prefix=shapes[l.shape]+'型。';
+   if(line(i)){
+     const swapped=l.lines.indexOf(i)!==slot(i);
+     const partner=l.towers[l.lines.indexOf(i)];
+     return prefix+(swapped?roles[partner]+' と入れ替わり、':'入れ替えなし。')+ns(tier(i))+'の塔の'+(flank(i)<0?'左':'右')+'に入る。';
+   }
+   const other=l.fans[l.before.indexOf(i)];
+   return (other===i?'頭割りの調整なし。':'水が偏るので '+roles[other]+' と交代。')+'中央の'+compass(fan(i))+'側で扇を誘導。';
+  };
+  add('chain','塔踏み・扇誘導',9,all(i=>line(i)?tower(i):fan(i)),lead,9.5,{initial:lineStart,fans:l.fans});
+  // Stagger the four rows to the south and widen the flanks. All placements
+  // clear the fragment and the other seven centres, including player tolerance.
+  const pairs=all(i=>[line(i)?(tier(i)<0?'A':'C'):(flank(i)<0?'D':'B'),['4','1','3','2'][slot(i)]]);
+  const take=all(i=>[flank(i)*(line(i)?22:56),12+tier(i)*(line(i)?40:20)]);
+  add('take','スピリットテイカー',3.5,take,i=>{
+    const [a,b]=pairs[i];
+    const tip=a==='A'?b+'の南端より少し中央へ。':a==='C'?'Cの左右に広がる。':a+'より少し外側へ。';
+    return a+'と'+b+'の間に散開。'+tip+'隣とは6mを超える距離を取る。';
+  },spreadTolerance,{taker:l.taker});
+  const water=i=>[l.safe*19,tier(i)*36];
+  const together=all(i=>stack(group(tier(i)),water(i),9)(i));
+  add('water','ウィング＋ウォタガ',4.5,together,i=>ew(-l.safe)+'半面を避ける。'+ns(tier(i))+'組の4人で'+ew(l.safe)+'側に寄って頭割り。',14,{aim:all(water)});
+  const far=take[l.taker][0]*l.safe>30?-l.safe:l.safe;
+  // Only the Dance bait leaves the upcoming Akh Morn formation.
+  const [akh,afah]=unity(1);
+  const baitPoint=[far*87,0];
+  const withBait=points=>all(i=>i===l.tank?baitPoint:points[i]);
+  add('dance','宵闇の舞踏技',4.5,withBait(akh.pos),i=>{
+    if(i===l.tank)return ew(far)+'の外周へ離れ、無敵で2回受ける。';
+    const where=i===akh.tank?'南の単独受け位置':'中央の頭割り位置';
+    return 'アク・モーンと同じ'+where+'で待機。'+roles[l.tank]+' が外周に誘導する。';
+  },i=>i===l.tank?14:akh.radius,{aim:withBait(akh.aim),far});
+  list.push(akh,afah);
+ }
+ if(mode!=='song'){
+   const {u,n,x,order,numbers}=c;
+   const k=i=>order.indexOf(i), blue=i=>k(i)>=4, ice=i=>k(i)<2, wind=i=>k(i)===2||k(i)===3;
+   const side=i=>k(i)%2===0?-1:1, waiting=i=>ice(i)&&side(i)===u;
+   const eruption=[65*u,-65],waterStack=[-66*u,61];
+   const pos0=[orbs[3],orbs[0],[-68,66],[68,66],eruption,[-63*u,69],[-63*u,57],[-74*u,56]];
+   const west=petalTip(-1),east=petalTip(1);
+   const caster=order[u===1?2:3],riders=order.slice(5);
+   const origin=u===1?west:east;
+   const launch=along(origin,eruption,16),land=push(origin,launch),holy=[62*u,-51];
+   const pos1=[orbs[3],orbs[0],west,east,eruption,launch,launch,launch];
+   const set0=all(spread(order,pos0)),set1=all(spread(order,pos1));
+   const hgroup=[order[6],order[4],order[5],order[7],order[u===1?1:0]];
+   const ht=stack(hgroup,holy,7);
+   const firstHint=i=>ice(i)?'赤氷は'+ew(side(i))+'の'+(side(i)===1?'B':'D')+'から外へ約2m。北から回る竜頭を正面で受ける。':
+    wind(i)?'赤風は優先順で南'+ew(side(i))+'へ。外周寄りで黄色の砂時計を避ける。':
+    k(i)===4?'エラプは北の紫線へ。北'+ew(u)+'の外周で待機。':'南の紫線へ。南'+ew(-u)+'の赤風と一緒に黄線の範囲外で待機。';
+   // Seconds since the status effects appear, excluding the two-second prep.
+   // https://naurffxiv.com/ultimate/fru/guide/p4 (Crystallize Time Timeline)
+   // Water 12, Aero 14, Holy 17. The dragons finish before the first stripe.
+   add('clocks','時間結晶・初期配置',12,set0,firstHint,i=>ice(i)?8:12,{aim:all(i=>k(i)>4?waterStack:set0[i])});
+   add('aero','エアロガ・ブリザガ',2,set1,i=>ice(i)?(waiting(i)?'北にエラプがいる。東西の竜頭に当たるまで待機。':'北にエラプがいない。氷の処理後、すぐ北へ出る。'):
+    wind(i)?'黄線の範囲が消えたら'+(side(i)<0?'7':'5')+'時の外周へ。ラグビーボール模様の先端で'+(i===caster?'青3人が飛ぶまで止まる。':'一人で受ける。'):
+    k(i)===4?'外周にエラプを捨てる。欠片から離れ、飛んでくる3人を待つ。':'黄線の範囲が消えたら'+(u===1?'7':'5')+'時の赤風の少し内側へ。赤風と北'+ew(u)+'のエラプを結ぶ直線上に重なる。',
+    i=>wind(i)||riders.includes(i)?5:ice(i)?7:10,
+    {caster,riders,winds:order.slice(2,4),land,launch,intercept:order.slice(0,2),eruption});
+   const pre=all(i=>wind(i)?[13*side(i),83]:ice(i)&&!waiting(i)?[-8*u,-80]:ht(i));
+   add('holy','ホーリー・砂時計',3,pre,i=>wind(i)?'エアロガ後は南寄りに退避。無色の砂時計が消えるのを待つ。':
+     ice(i)&&!waiting(i)?'爆走。竜頭に当たったら北の欠片の手前まで走り抜ける。':'北'+ew(u)+'でホーリー頭割り。欠片に当たらないよう少し南へ。',14,
+    {aim:all(i=>hgroup.includes(i)?holy:pre[i]),knock:riders,land,holy});
+   const north=stack(hgroup,[u*4,-80],7);
+   const avoid=all(i=>wind(i)?orbs[side(i)>0?1:2]:hgroup.includes(i)?north(i):[-u*9,-80]);
+   add('head','竜頭処理',2,avoid,i=>wind(i)?'無色の着弾後、南'+ew(side(i))+'の'+(side(i)>0?'2':'3')+'の外側で小さい竜頭の鼻先に当たる。':'北の欠片側へ寄り、紫の砂時計から離れる。東西の大波の向きを確認。',i=>wind(i)?7:16,
+    {aim:all(i=>wind(i)?avoid[i]:[0,-80]),intercept:order.slice(2,4)});
+   const safeSide=(i,lead)=>[lead,wind(i)?84:-86];
+   const lane=(i,v)=>{
+     const group=wind(i)?order.slice(2,4):[...order.slice(0,2),...order.slice(4)];
+     const target=safeSide(i,v);
+     // Keep bot labels on the safe side of the purple detonation in the narrow lane.
+     const point=stack(group,target,7)(i);
+     return wind(i)?point:mix(target,point,.7);
+   };
+   // E/W hits at 20, 22, 24, 26. Only NPCs and the demo follow the waypoints.
+   add('wave1','東西の大波・待機',3,all(i=>lane(i,-10*x)),()=>ew(x)+'から大波。オレンジの帯を避ける。2列目は紫の砂時計にも注意。',null,
+    {wave:wavePair(0,x,1),aim:all(i=>safeSide(i,-10*x))});
+   // After purple, use the cleared half to start walking toward the four
+   // puddles. Approaches stay on the source side until the last E/W stripe.
+   const number=i=>numbers.indexOf(i);
+   // Approach the orbs after purple,
+   // staying on the cleared half until the last east/west hit.
+   const approach=i=>{
+     if(!blue(i))return [x*(ice(i)?18:9),wind(i)?55:-55];
+     const j=number(i),eastWest=j===0||j===3;
+     const near=Math.sign(orbs[j][0])===x;
+     return [x*(near?(eastWest?43:24):6),eastWest?-25:12];
+   };
+   add('cross1','東西の大波・回避',4,all(approach),i=>blue(i)?
+     '通過した帯に入り、攻撃'+(number(i)+1)+'の白円に近づく。次の波の向きも確認。':
+     '通過した帯に入り、南北の波に備えて中央寄りへ。',null,
+    {wave:wavePair(0,x,3)});
+   // N/S hits at 27, 29, 31, 33. White-circle pickup and the Y formation
+   // happen during these waves, with no additional time after the fourth hit.
+   const column=i=>blue(i)?[46,32,-32,-46][number(i)]:[-19,19,-7,7][k(i)];
+   const second=i=>[column(i),-n*(wind(i)?12:13)];
+   add('wave2','南北の大波・白円回収',3,all(second),i=>ns(n)+'から大波。'+
+     (blue(i)?'帯を避けながら攻撃'+(number(i)+1)+'の白円（'+orbLabels[number(i)]+'）を踏む。':'白円と帯を避け、2列目が通過したらY字へ。'),null,
+     {wave:wavePair(1,n,1),pickup:all(i=>blue(i)?orbs[number(i)]:null)});
+   const tank=i=>i<2;
+   const ysite=i=>tank(i)?[(i===0?1:-1)*n*53,n*51]:[0,n*17];
+   const yform=all(i=>tank(i)?ysite(i):stack([2,3,4,5,6,7],ysite(i),6)(i));
+   add('place','Y字リターン設置',4,yform,i=>ns(n)+'を正面に'+
+     (tank(i)?(i===0?'左':'右')+'前方の数字マーカーを越えて外周側へ。':'中央から少し前へ。')+
+     '南北の大波4列目と同時に位置を記録。',13,{aim:all(ysite),wave:wavePair(1,n,3)});
+   const spread2=all(i=>tank(i)?ysite(i):[[0,0],[0,0],[-61,3],[61,3],[-38,38],[38,38],[-25,-22],[25,-22]][i].map(v=>v*(-n)));
+   add('take2','テイカー散開',4,spread2,i=>tank(i)?'設置位置で待機。欠片と味方から離れて受ける。':ns(n)+'を正面にして散開。盤面の'+compass(spread2[i])+'で他の人と距離を取る。',spreadTolerance,{taker:c.taker});
+   add('return','リターン・ノックバック',3,spread2,i=>'その場で残り2秒から「'+(i===2||i===3||i===7?'堅実魔':'アームズレングス')+'」を使う。Fキーでも発動。',16,
+    {yform,skill:true});
+   const landings=yform.map(p=>wingTarget(p,1,n));
+   add('wings','ホーリーウィング',wingTiming.end,landings,()=>ew(x)+'からの1発目だけを無効化。2発目は'+ns(n)+'から'+ns(-n)+'へ吹き飛ぶ。',18,{back:yform});
+   list.push(...unity(2));
+   bindCrystalSteps(list,u);
+ }
+ bindTimers(list);
+ return list;
+}
+// Count each resolving shape exactly once, even when a wave overlaps a clock.
+export function areaHits(s,p,i,beat=1,group){
+ const hits=[];
+ if(s.blast&&(!s.wave||beat===1)){
+   for(const center of s.blast.points){
+     if(dist(p,center)<=maelstromRadius+1e-6)hits.push(s.blast.label+'の砂時計');
+   }
+ }
+ if(s.wave){
+   const {axis,centre,width}=waveBand(s.wave,beat);
+   if(Math.abs(p[axis]-centre)<=width/2)hits.push((axis?'南北':'東西')+'の大波 '+(s.wave.first+beat)+'列目');
+ }
+ if(s.id==='water'&&p[0]*s.aim[i][0]<0&&dist(p,fragment)>=30)hits.push('ウィング');
+ if(s.taker!==undefined&&i!==s.taker&&dist(p,(group||s.pos)[s.taker])<=takerRadius+1e-6)hits.push(roles[s.taker]+'のテイカー');
+ return hits;
+}
+// The guide is one example. Judge the assigned tower, the actual cleaves,
+// the real jump target and the projected launch before using any fallback.
+function formationError(s,p,i,group){
+ const aim=s.aim[i],gap=dist(p,aim);
+ const near=r=>gap<=r+1e-6;
+ const sameSide=p[0]*aim[0]>0,sameRow=p[1]*aim[1]>0;
+ if(s.fans){
+   const positions=(group||s.pos).slice();positions[i]=p;
+   const error=fanError(s,positions);
+   if(error)return error;
+   if(s.fans.includes(i)){
+     if([-53,53].some(y=>dist(p,[0,y])<=towerRadius))return '扇を塔の外で誘導';
+     return '';
+   }
+   return dist(p,[0,aim[1]])<=towerRadius?'':sameRow?'担当する塔の中に入れていません':'南北の担当が逆です';
+ }
+ if(s.taker!==undefined){
+   const positions=(group||s.pos).slice();positions[i]=p;
+   return takerError(positions,s.taker);
+ }
+ if(s.intercept?.includes(i))return near(9)?'':'竜頭の鼻先に届いていません';
+ if(s.id==='aero'&&(i===s.caster||s.riders.includes(i))){
+   const red=i===s.caster?p:group?.[s.caster]??s.aim[s.caster],blue=i===s.caster?s.launch:p;
+   const landing=aeroLanding(s,i,p,group);
+   if(dist(red,blue)>aeroRadius||Math.hypot(...red)<=Math.hypot(...blue))return '赤風の少し内側で青3人が重なる';
+   if(Math.hypot(...landing)>arenaRadius)return 'エアロガの着地点が場外です';
+   if(landing[0]*s.eruption[0]<=0||landing[1]>=0)return '対角に飛ぶように赤風と並ぶ';
+   return '';
+ }
+ if(s.id==='return')return '';
+ // Wings resolve from the recorded position. Any on-field landing is valid.
+ if(s.id==='wings')return '';
+ if(s.id==='place'){
+   const n=Math.sign(aim[1]);
+   const ok=i<2?sameSide&&Math.abs(p[0])>=32&&p[1]*n>=30:Math.abs(p[0])<=23&&p[1]*n>=-3&&p[1]*n<=36;
+   return ok?'':'リターンの設置位置を確認';
+ }
+ if(s.id==='water'){
+   if(dist(p,fragment)<30)return '北の欠片に近すぎます';
+   return near(waterRadius)?'':'担当するウォタガの頭割りへ';
+ }
+ if(s.id==='clocks'){
+   if(!sameSide)return '東西の担当が逆です';
+   return (Math.abs(aim[1])<1?Math.abs(p[1])<25:sameRow&&Math.abs(p[1])>26)?'':'初期配置の南北を確認';
+ }
+ if(s.id==='holy'&&aim===s.holy)return near(holyRadius)?'':'ホーリーの頭割りへ';
+ if(s.id==='head')return p[1]<-40?'':'北側へ移動';
+ if(s.id==='dance'&&Math.abs(aim[0])>60)return sameSide&&Math.abs(p[0])>64&&Math.hypot(...p)>75?'':'外周に離れて誘導';
+ if(s.id==='dance'||s.id.startsWith('akh')||s.id.startsWith('afah'))return near(shareRadius)?'':'単独受けと頭割りの位置を確認';
+ if(s.id==='aero'&&s.winds.includes(i))return sameSide&&p[1]>60&&Math.hypot(...p)>77?'':'南の外周でエアロガを受ける';
+ if(s.id==='aero')return near(18)&&dist(p,fragment)>30?'':'北の外周でエラプを捨てる';
+ const tolerance=typeof s.radius==='function'?s.radius(i):s.radius;
+ if(near(Math.max(tolerance,s.id==='open'?15:19)))return '';
+ if(['holy','bait'].includes(s.id)&&dist(p,fragment)<30)return '北の欠片に近すぎます';
+ return '担当位置から外れています';
+}
+export function assess(s,p,i,guard,beat=1,hits=areaHits(s,p,i,beat),group){
+ if(s.skill&&!guard) return 'ノックバック対策が未発動';
+ if(Math.hypot(...p)>arenaRadius+1e-6)return 'フィールドの外です';
+ if(hits.length&&s.taker===undefined)return hits[0]+'に被弾';
+ if(s.wave&&(s.id!=='place'||beat===0))return '';
+ return formationError(s,p,i,group);
+}
+export function startPoint(s,i,prev){
+ if(s.initial)return s.initial[i];
+ if(s.knock?.includes(i))return s.land;
+ if(s.back)return s.back[i];
+ return (prev?.pos||center)[i];
+}
