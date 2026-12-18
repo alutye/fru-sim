@@ -11,8 +11,6 @@ export function setJobIcons(ids){
  for(const code of new Set(ids))jobArt(code).ready.then(()=>sprites.clear());
 }
 const floorArt=document.getElementById('floor-art');
-const waterArt=document.getElementById('water-art');
-if(!waterArt.complete)waterArt.addEventListener('load',()=>sprites.clear(),{once:true});
 const TAU=Math.PI*2,rad=(r,a)=>[Math.cos(a)*r,Math.sin(a)*r];
 const paper=document.getElementById('floor'),space=document.getElementById('space'),game=document.getElementById('game');
 let g,scale=1;
@@ -472,22 +470,50 @@ function destination(p,m,time,inside,limit,toOrb,show){
  circle([0,0],2,'#0a4545',color,.64);circle([0,0],.68,color);
  g.restore()
 }
+// A stack marker follows the real target, not the recommended meeting point.
+// Count down from the shared debuff clock so the pulse also freezes on pause.
+function waterStack([x,y],seconds){
+ const phase=(seconds*1.15)%1;
+ const inner=8.6+3.4*phase;
+ const light=.72+.28*Math.sin(Math.PI*phase);
+ g.save();g.translate(x,y);
+ g.lineJoin='round';g.lineCap='round';
+ g.globalAlpha=light;
+ glow('#30b9ff',1.4);
+ for(let i=0;i<4;i++){
+   const angle=i*Math.PI/2;
+   circle([0,0],inner+.7,null,'#8beaff',.52,angle-.39,angle+.39);
+ }
+ unglow();
+ g.rotate(Math.PI/4);
+ for(let j=0;j<4;j++){
+   g.save();g.translate(inner,0);
+   // Inward-pointing arrowhead with a bright trailing chevron.
+   glow('#ff9e1b',1.35);
+   poly([[0,0],[4.6,-3.45],[3.55,0],[4.6,3.45]],'#ffc14a','#653319',.48);
+   unglow();
+   poly([[3.65,-2.5],[.58,0],[3.65,2.5]],null,'#fffad4',.8,false);
+   poly([[6.9,-2.8],[5.85,0],[6.9,2.8]],null,'#ffde80',.9,false);
+   g.restore();g.rotate(Math.PI/2);
+ }
+ g.restore();
+}
 // Cache the glowing labels separately from the animated geometry.
-function actor(p,id,self,liquid,miss,protectedNow){
- const key=[id,+!!self,+!!liquid,+!!miss,+!!protectedNow].join('.');
+function actor(p,id,self,miss,protectedNow){
+ const key=[id,+!!self,+!!miss,+!!protectedNow].join('.');
  if(!sprites.has(key)){
    const tmp=document.createElement('canvas');
    const scene=g;
    tmp.width=tmp.height=Math.ceil(35*scale);
    g=tmp.getContext('2d');
    g.setTransform(scale,0,0,scale,tmp.width/2,tmp.height/2);
-   paintActor([0,0],id,self,liquid,miss,protectedNow);
+   paintActor([0,0],id,self,miss,protectedNow);
    g=scene;sprites.set(key,tmp)
  }
  const image=sprites.get(key),w=image.width/scale;
  g.drawImage(image,p[0]-w/2,p[1]-w/2,w,w);
 }
-function paintActor(p,id,self,liquid,miss,protectedNow){
+function paintActor(p,id,self,miss,protectedNow){
  const r=self?6.95:6.15;
  const [edge,high,low]=id<2?['#94caff','#397fe1','#113570']:id<4?['#88f3c4','#2aab81','#0b553f']:['#ffa0a2','#d65367','#82243d'];
  g.save();g.translate(...p);
@@ -518,17 +544,6 @@ function paintActor(p,id,self,liquid,miss,protectedNow){
    glow('#000c27',1);text(roles[id],[0,0],self?5.65:5.1,'#fff');unglow();
  }
  if(protectedNow)ring([0,0],9.5,'#8bfaff');
- if(liquid){
-   g.translate(6.15,-6.2);
-   if(waterArt.complete&&waterArt.naturalWidth){
-     glow('#62deff',1.2);
-     g.beginPath();g.roundRect(-3.8,-3.65,7.6,7.3,1.2);fill('#071a2f');stroke('#7be4ff',.52);unglow();
-     g.clip();g.drawImage(waterArt,-3.56,-3.38,7.12,6.76);
-   }else{
-     circle([0,0],3.35,'#071a2f','#56c9ff',.38);
-     g.beginPath();g.moveTo(0,-2.6);g.bezierCurveTo(-.8,-1.2,-2,0,-2,.9);g.arc(0,.8,2,Math.PI,0,true);g.quadraticCurveTo(1.9,-.4,0,-2.6);fill('#71daff');
-   }
- }
  g.restore()
 }
 // Only offset the labels. The three blue players share the same launch point.
@@ -541,7 +556,7 @@ function stackedLabels(s,poses,me){
  const offsets=ids.length===3?[[0,5],[-4.5,-2.7],[4.5,-2.7]]:[[-7.5,-8],[7.5,-8]];
  for(const [j,i] of ids.entries()){
    g.save();g.translate(...anchor);g.translate(...offsets[j]);g.scale(.65,.65);
-   actor([0,0],i,false,false);g.restore();
+   actor([0,0],i,false);g.restore();
  }
  return ids;
 }
@@ -588,8 +603,8 @@ export function render(v){
  g.clearRect(-117,-117,234,234);
  if(v.preparing){
    // Hide all tethers, status icons and hints until the assignment is revealed.
-   for(let i=0;i<8;i++)if(i!==me)actor(poses[i],i,false,false);
-   actor(poses[me],me,true,false);
+   for(let i=0;i<8;i++)if(i!==me)actor(poses[i],i,false);
+   actor(poses[me],me,true);
    if(dest){circle(dest,3,null,'#fff',.4);circle(dest,1,'#fff')}
    return;
  }
@@ -604,10 +619,13 @@ export function render(v){
    }else destination(poses[me],aim,time,inside,typeof s.radius==='function'?s.radius(me):s.radius,false,show);
  }
  if(dest){circle(dest,3,null,'#fff',.4);circle(dest,1,'#fff')}
- const water=['chain','take','water'].includes(s.id)?data.l.water:[];
+ if(['chain','take','water'].includes(s.id)){
+   const remaining=Math.max(0,s.timers.water-v.q*s.sec);
+   for(const i of data.l.water)waterStack(poses[i],remaining);
+ }
  const stacked=stackedLabels(s,poses,me);
- for(let i=0;i<8;i++)if(i!==me&&!stacked?.includes(i))actor(poses[i],i,false,water.includes(i));
- actor(poses[me],me,true,water.includes(me),miss,guard);
+ for(let i=0;i<8;i++)if(i!==me&&!stacked?.includes(i))actor(poses[i],i,false);
+ actor(poses[me],me,true,miss,guard);
  if(s.id==='chain')for(const i of data.l.lines)tetherBadge(poses[i],i===me);
  if(marks&&marking(s.id)){
    // Give the player's marker first choice. Offset the other numbers when
