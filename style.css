@@ -570,3 +570,69 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
  .roomHead{gap:6px}
  #roomPartyJobs{padding:5px 7px}
 }
+
+/* Keyboard and pad settings share a scrolling list, with the actions kept in view. */
+#keySettings i svg{width:21px;height:21px}
+@media(min-width:1461px){.top{grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);gap:9px}}
+@media(min-width:1191px) and (max-width:1460px){
+ .top{grid-template-columns:auto 1fr auto}
+ .top nav{justify-self:center;gap:10px}
+}
+@media(min-width:761px) and (max-width:910px),(max-width:475px),(orientation:landscape) and (max-height:570px) and (max-width:840px){
+ .tools #keySettings{padding:5px 7px}
+ #keySettings i{display:inline-flex}
+ #keySettings span{display:none}
+}
+@media(max-width:350px){
+ .tools #keySettings{padding-inline:4px}
+ .tools .fine{font-size:.75rem}
+}
+.hints{container-type:inline-size}
+@container(max-width:670px){.hints>.zoomInfo{display:none}}
+@container(max-width:510px){.hints>.rotateInfo{display:none}}
+dialog[open]:has(#bindingList){
+ display:flex;flex-direction:column;height:min(810px,91svh);max-height:94svh;overflow:hidden
+}
+#content:has(#bindingList){display:flex;flex-direction:column;min-height:0;flex:1;padding-block:14px 10px}
+#inputTabs{display:grid;grid-template-columns:1fr 1fr;padding:3px;border:1px solid var(--line);border-radius:10px;background:#081425}
+#inputTabs button{min-height:35px;font-size:.91rem;border-radius:7px;font-weight:600;color:var(--dim)}
+#inputTabs button[aria-pressed=true]{color:var(--mint);background:#163541;box-shadow:inset 0 0 0 1px #79ecdf40}
+#bindingNotice{display:flex;align-items:center;gap:7px;font-size:.86rem;min-height:55px;line-height:1.5;padding:6px 0}
+#bindingNotice span{flex:1}
+#bindingNotice[data-kind=capture]{color:var(--mint)}
+#bindingNotice:is([data-kind=conflict],[data-kind=error]){color:var(--gold)}
+#bindingNotice button{padding:5px 9px;font-size:.82rem}
+#bindingNotice button[hidden]{display:none}
+#swapBinding{color:var(--gold);border-color:#e1b87380}
+#bindingList{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-color:#45647e transparent;scrollbar-width:thin;padding-right:8px;scroll-padding:42px 0 5px}
+#bindingList[data-device=keyboard]{--slots:minmax(0,1fr) repeat(2,minmax(0,23%))}
+#bindingList[data-device=pad]{--slots:minmax(0,1fr) minmax(146px,41%)}
+.bindRow,.bindGroup{display:grid;grid-template-columns:var(--slots);align-items:center;gap:10px}
+.bindGroup{position:sticky;top:0;z-index:1;background:#101d31;border-bottom:1px solid #81c6d73b;padding:7px 0;color:var(--dim);text-align:center}
+#content .bindGroup h3{font-size:.88rem;line-height:1.75;margin:0;text-align:left;letter-spacing:.05em}
+.bindGroup small,.bindRow small{display:block;font-size:.76rem;line-height:1.45;color:var(--dim)}
+.bindRow{font-size:.92rem;color:#e1eafa;padding:5px 0;line-height:1.5}
+.bindRow+.bindRow{border-top:1px solid #9dc8e513}
+.bindRow+.bindGroup{margin-top:10px}
+.bindKey{background:linear-gradient(#1e334b,#17283f);border:1px solid #546a85;border-radius:7px;min-height:33px;color:#f4f9ff;font:600 .88rem/1.2 system-ui,sans-serif;box-shadow:0 2px 0 #050d19}
+.bindKey.unbound{font-weight:400;border:1px dashed #435870;box-shadow:none;background:#0c182b;color:var(--dim)}
+.bindKey:hover,.bindKey.listening{border-color:var(--mint);color:var(--mint);background:#153741}
+.bindKey.listening{outline:2px solid #79ecdf75;outline-offset:1px}
+#content .bindRow .select{width:100%}
+#bindingList select{font-size:.86rem;height:35px}
+.bindingNote{padding-top:10px;font-size:.78rem;line-height:1.5;color:var(--dim);border-top:1px solid var(--line)}
+#dfoot #saveBindings{min-width:122px}
+@media(max-width:480px){
+ .bindRow,.bindGroup{gap:6px}.bindRow,#inputTabs button{font-size:.83rem}
+ #bindingNotice{font-size:.78rem;min-height:58px}
+ #bindingNotice button{padding:5px}
+ .bindKey,#bindingList select{font-size:.78rem}
+ #bindingList{padding-right:3px}
+ #dfoot #saveBindings,#dfoot #defaultBindings{min-width:80px;padding-inline:12px;font-size:.85rem}
+}
+@media(max-height:545px){
+ .bindingNote{display:none}
+ dialog[open]:has(#bindingList){height:98svh;max-height:98svh}
+ dialog:has(#bindingList) :is(.dhead,#dfoot),#content:has(#bindingList){padding-block:4px}
+ #bindingNotice{min-height:38px;padding-block:3px}
+}

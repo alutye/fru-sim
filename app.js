@@ -1,9 +1,11 @@
-import {padReader} from './gamepad.js?v=30';
-import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=31';
-import {lbOpen,bladeSpeed,bladeClock,faceParty} from './p5.js?v=30';
+import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames} from './bindings.js?v=36';
+import {editBindings} from './key-settings.js?v=36';
+import {padReader} from './gamepad.js?v=36';
+import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=36';
+import {lbOpen,bladeSpeed,bladeClock,faceParty} from './p5.js?v=36';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=34';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=36';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
 import {resize,render,setJobIcons} from './draw.js?v=34';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
@@ -11,6 +13,7 @@ import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,win
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
 const $=s=>document.querySelector(s);
 const icons={
+ keyboard:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M6 12h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M8 15.5h8"/>',
  north:'<circle cx="12" cy="12" r="9.5"/><path d="M12 5 8 17l4-3 4 3Z" fill="currentColor" stroke="none"/>',
  sword:'<path d="m6 18 4-4m-7 2 5 5m-1-9 5 5m-3-3 8-10 5-2-2 6-9 8M3 21l2-2"/>',
  group:'<circle cx="9" cy="7" r="3.4"/><path d="M2 20v-2a6.8 6.8 0 0 1 13.6 0v2zM16 4a3.5 3.5 0 0 1 0 6.7M17.5 14a5 5 0 0 1 4 5.7"/>',
@@ -39,10 +42,39 @@ const icon=id=>'<i>'+svg(id)+'</i>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=svg(el.dataset.icon));
 const dialog=$('#dialog'),game=$('#game'),list=$('#list'),btn=$('#go');
 const camera=createCamera();
+let bindings=loadBindings(),p4Keys,p5Keys;
+const key=id=>keyName(bindings.keyboard[id][0]);
+const padKey=id=>bindings.pad[id].map(code=>padNames[code]).join(' または ');
+let padHint;
+const directions=['up','left','down','right'];
+function showBindings(){
+ p4Keys=keyboardMap(bindings.keyboard,false);
+ p5Keys=keyboardMap(bindings.keyboard,true);
+ const zoom=['zoomFar','zoomNear'].map(id=>padKey(id).split(' ')[0]).join('・');
+ padHint='パッド接続中　左 移動 ／ 右 回転 ／ '+zoom+' ズーム';
+ $('.kbMove .keys').replaceChildren(...directions.map(id=>{
+   const cap=document.createElement('kbd');cap.textContent=key(id);return cap;
+ }));
+ $('#goKey').textContent=key('go');
+ $('#useLB kbd').textContent=key('lb');
+ $('#useLB').setAttribute('aria-label','リミットブレイク LB3 ['+key('lb')+']');
+ $('#sprintLabel').textContent='スプリント ['+key('sprint')+']';
+ for(const [selector,id] of [['#useLB','lb'],['#sprint','sprint'],['#protect','guard'],['#go','go']]){
+   const codes=bindings.keyboard[id].map(code=>code.replace(/^(Key|Digit)/,''));
+   $(selector).setAttribute('aria-keyshortcuts',codes.join(' '));
+ }
+ for(const [name,id] of [['turnLeft','turnLeft'],['turnRight','turnRight'],['resetCam','reset'],['zoomNear','zoomNear'],['zoomFar','zoomFar']]){
+   const button=$('#'+name);
+   button.title=button.getAttribute('aria-label')+'（'+key(id)+'）';
+ }
+ $('#reset').title='最初から（'+key('restart')+'）／ 同じ配置でやり直す（Shift＋'+key('restart')+'）';
+ game.setAttribute('aria-label','練習盤面。左ドラッグで視点、右ドラッグで向きと視点を回転。左右同時押しで前進。'+directions.map(key).join('・')+' または左スティックで移動、'+key('reset')+'で北に戻す');
+}
 let mode=new URLSearchParams(location.search).get('phase')==='5'?'p5':'song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data);
 let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,guide=true,sound=false,guard=false,demo=false;
 let counters=[],lbUsed=-1;
-let keys=new Set(),results=[],live,origin,botStart,dest=null,last=performance.now(),tock=-1,returnPoint=null,flyFrom=null,flyTo=null,groupFrom=null,streak=0,audio,toastId;
+const keys=new Map();
+let results=[],live,origin,botStart,dest=null,last=performance.now(),tock=-1,returnPoint=null,flyFrom=null,flyTo=null,groupFrom=null,streak=0,audio,toastId;
 const current=()=>s.id;
 let marks,damage=null,failure=null,flight=null,guardUntil=0;
 let walk=null,lastPoses=null,awaitingParty=false;
@@ -182,7 +214,7 @@ function limitMeter(){
  const active=s.lb&&state!=='done'&&state!=='fail';
  if(!active){
    info.hidden=true;button.disabled=true;
-   button.title='LB3 [F]　パンドラの櫃でタンク、パラダイスロストで近接が発動';
+   button.title='LB3 ['+key('lb')+']　パンドラの櫃でタンク、パラダイスロストで近接が発動';
    panel.dataset.ready=false;
    return;
  }
@@ -198,7 +230,7 @@ function limitMeter(){
  panel.style.setProperty('--now',(q*100)+'%');
  if(panel.dataset.ready!==String(canUse))panel.dataset.ready=canUse;
  if(button.disabled===canUse)button.disabled=!canUse;
- const title=canUse?s.lb.job+'LB3を発動 [F]':text;
+ const title=canUse?s.lb.job+'LB3を発動 ['+key('lb')+']':text;
  if(button.title!==title)button.title=title;
 }
 function issueLB(i){
@@ -214,7 +246,7 @@ function clockText(){
  if(!sprint.hidden){
    sprint.disabled=sprintEnd!==null;
    const left=sprintEnd-clock;
-   const label=sprintEnd===null?'スプリント [Shift]':left>0?'スプリント '+Math.ceil(left)+'秒':'使用済み';
+   const label=sprintEnd===null?'スプリント ['+key('sprint')+']':left>0?'スプリント '+Math.ceil(left)+'秒':'使用済み';
    if($('#sprintLabel').textContent!==label)$('#sprintLabel').textContent=label;
  }
  cast.hidden=!s.lines||clock<19||!!lead;
@@ -351,7 +383,7 @@ function timeline(){
  if(diff+el.offsetHeight>list.clientHeight)list.scrollTop+=diff+el.offsetHeight-list.clientHeight+9
 }
 function neutral(){
- if(s.p5)return s.lb?s.guide(me):({blade:'2本ずつ発動する帯の外で判定を迎えます。',stack:'ボスの左右で4人ずつ頭割り。',tower:'塔の順番と光った翼を確認。扇と線を分けます。',strike:'左右の直線で頭割り。先頭の順番に注意。',dodge:'残った直線を避けてから次の列へ。'})[s.kind];
+ if(s.p5)return s.lb?s.guide(me,key('lb')):({blade:'2本ずつ発動する帯の外で判定を迎えます。',stack:'ボスの左右で4人ずつ頭割り。',tower:'塔の順番と光った翼を確認。扇と線を分けます。',strike:'左右の直線で頭割り。先頭の順番に注意。',dodge:'残った直線を避けてから次の列へ。'})[s.kind];
  const {l,c}=data,id=current();
  if(id==='chain')return '線とウォタガの位置を確認し、塔と扇に分かれてください。';
  if(id==='water')return '光った半面を避け、南北2組で頭割り。';
@@ -377,14 +409,14 @@ function hint(){
    if(owner<0)return s.lb.job+'LB3はNPCが自動発動。集合して詠唱完了を待ちます。';
    if(owner!==me)return roles[owner]+' が'+s.lb.job+'LB3を担当。集合して詠唱完了を待ちます。';
  }
- if(s.skill&&!rate)return '残り2秒で F キーか「'+protectName()+'」。1発目だけを防ぎます。';
+ if(s.skill&&!rate)return '残り2秒で '+key('guard')+' キーか「'+protectName()+'」。1発目だけを防ぎます。';
  if(flight){
    if(beat===1)return '2発目は全員が'+ns(data.c.n)+'から'+ns(-data.c.n)+'へ吹き飛びます。着地後はアク・モーンに備えます。';
    return flight[0].blocked?'1発目は'+ew(data.c.x)+'から。'+protectName()+'で防ぎます。2発目は'+ns(-data.c.n)+'へ吹き飛びます。':protectName()+'未使用。1発目は'+ew(data.c.x)+'から'+ew(-data.c.x)+'へ、2発目は'+ns(-data.c.n)+'へ吹き飛びます。';
  }
  if(s.id==='wave2'&&marks.taken.has(me))return '青牙は解除済み。南北の大波の2列目を避けてからY字へ。';
  if(s.wave?.axis===0&&marks.taken.has(me))return '青牙は解除済み。オレンジの帯を避ける。'+(s.blast&&beat?'紫の砂時計にも注意。':'');
- return guide||state==='fail'||demo?s.guide(me):neutral();
+ return guide||state==='fail'||demo?s.guide(me,key(s.p5?'lb':'guard')):neutral();
 }
 function update(){
  $('h1 span').textContent=s.p5?'P5':'P4';
@@ -423,8 +455,8 @@ function update(){
  const art=protectName()==='堅実魔'?'surecast':'arms-length';
  const src='./status/'+art+'.png';
  if($('#protectIcon').getAttribute('src')!==src)$('#protectIcon').src=src;
- $('#protect').title=protectName()+' [F]';
- $('#protectLabel').textContent=guard?'発動済み':protectName()+'  [ F ]';
+ $('#protect').title=protectName()+' ['+key('guard')+']';
+ $('#protectLabel').textContent=guard?'発動済み':protectName()+'  [ '+key('guard')+' ]';
  $('#protect').disabled=guard;
  $('#guide').setAttribute('aria-checked',guide);
  $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>['cardinal','blade','source','firstTower','wing','secondTower'].includes(k)===!!s.p5&&opts[k]!==defaults[k])?'条件を変更':'パターン設定';
@@ -440,7 +472,7 @@ function action(){
   if(s.lb&&lbUsed<0){
     elapsed=s.sec*(s.lb.min+.06);
     if(lbWho()<0)issueLB(-1);
-    else{clockText();toast('FキーまたはボタンでLB3を発動');return}
+    else{clockText();toast(key('lb')+'キーまたはボタンでLB3を発動');return}
   }
   elapsed=hitAt();
   if(demo&&!walk)live=[...s.aim[me]];
@@ -469,7 +501,7 @@ function fail(reason){
 function judge(){
  if(state!=='run')return;
  if(s.lb&&lbUsed<0&&lbWho()>=0){
-   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に左下のLB3ボタンか F キーで発動します。'});return;
+   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に左下のLB3ボタンか設定したキーで発動します。'});return;
  }
  snapshotFacing();
  if(demo&&s.skill){guard=true;guardUntil=immunityAfterReturn(2)}
@@ -542,7 +574,6 @@ function activate(){
 function bounded(p){
  const d=Math.hypot(...p);return d>98?[p[0]*98/d,p[1]*98/d]:p
 }
-const keyMap={KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
 const readPad=padReader();
 let analog=[0,0],padConnected=false,padStatus='',padDrift=false;
 let lastDir=[0,0],sentAt=0,controllerBlocked=false;
@@ -550,7 +581,7 @@ function direction(){
  if(mouseForward||autoRun)return camera.forward;
  if(!keys.size)return camera.dir(...analog);
  let x=0,y=0;
- keys.forEach(key=>{x+=keyMap[key][0];y+=keyMap[key][1]});
+ for(const id of new Set(keys.values())){const [dx,dy]=vectors.get(id);x+=dx;y+=dy}
  const m=Math.max(1,Math.hypot(x,y));
  return camera.dir(x/m,y/m);
 }
@@ -560,8 +591,8 @@ function controller(now){
  if(navigator.getGamepads&&!controllerBlocked){
    try{pads=navigator.getGamepads()}catch{controllerBlocked=true}
  }
- const pad=readPad(pads,now,active);
- const status=controllerBlocked?'パッド入力を利用できません':pad.connected?'パッド接続中　左 移動 ／ 右 回転 ／ L1・R1 ズーム':pad.unsupported?'パッドが標準配列に未対応です':'';
+ const pad=readPad(pads,now,active,bindings.pad,s.p5);
+ const status=controllerBlocked?'パッド入力を利用できません':pad.connected?padHint:pad.unsupported?'パッドが標準配列に未対応です':'';
  if(status!==padStatus){
    padStatus=status;$('#padStatus').textContent=status;$('#padStatus').hidden=!status;
    if(active&&padConnected&&!pad.connected){pause();toast('コントローラーが切断されました')}
@@ -623,7 +654,7 @@ function updateFlight(){
  guard=elapsed<guardUntil;
  if(index!==beat){beat=index;tock=-1;update()}
  if(fall){
-   const reason=flight[0].blocked?'2発目は防げません。Y字の設置位置をもう少し'+ns(data.c.n)+'寄りに。':'リターン残り2秒から '+protectName()+'（F）で1発目を防ぎます。';
+   const reason=flight[0].blocked?'2発目は防げません。Y字の設置位置をもう少し'+ns(data.c.n)+'寄りに。':'リターン残り2秒から '+protectName()+'で1発目を防ぎます。';
    fail({error:(index+1)+'発目で場外へ',cause:source+'からのノックバックで落下。'+reason});
  }
 }
@@ -700,20 +731,27 @@ function moveTo(e){
 }
 camera.controls(moveTo,runMouse);
 document.addEventListener('keydown',e=>{
- if(dialog.open||e.ctrlKey||e.metaKey||e.altKey)return;
- if(e.target.tagName==='SELECT'&&['Space','ArrowDown','ArrowUp'].includes(e.code))return;
- if(keyMap[e.code]){
-   e.preventDefault();if(demo||flight||awaitingParty)return;
+ if(dialog.open||e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.target.isContentEditable||e.target.closest('input,textarea,select'))return;
+ const id=(s.p5?p5Keys:p4Keys).get(keyCode(e));
+ if(!id)return;
+ if(e.code==='Enter'&&e.target.closest('button:focus-visible'))return;
+ e.preventDefault();
+ if(vectors.has(id)){
+   if(demo||flight||awaitingParty||(e.repeat&&state!=='run'))return;
    if(state==='ready')action();
-   if(state==='run'&&!keys.has(e.code)){stopMouse();keys.add(e.code);sendKeys()}
-   return
+   if(state==='run'&&!keys.has(e.code)){stopMouse();keys.set(e.code,id);sendKeys()}
+   return;
  }
+ if(id==='turnLeft'||id==='turnRight')camera.view.spin((id==='turnRight'?1:-1)*Math.PI/12);
+ if(id==='zoomFar'||id==='zoomNear')camera.view.scale(id==='zoomNear'?1.12:1/1.12);
  if(e.repeat)return;
- if(e.code==='ShiftLeft'||e.code==='ShiftRight')activateSprint();
- if(e.code==='Space'){e.preventDefault();action()}
- if(e.code==='KeyF'){e.preventDefault();activate()}
- if(!visitor()&&e.code==='KeyR'){e.preventDefault();newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey)}
- if(e.code==='Escape')pause()
+ if(id==='reset')camera.reset();
+ if(id==='sprint')activateSprint();
+ if(id==='go')action();
+ if(id==='guard'||id==='lb')activate();
+ if(!visitor()&&id==='restart')newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
+ if(id==='pause')pause();
 });
 document.addEventListener('keyup',e=>{if(keys.delete(e.code))sendKeys()});
 window.addEventListener('blur',()=>{analog=[0,0];lastDir=[0,0];if(!net||visitor())pause();else clearInput()});
@@ -761,6 +799,14 @@ function showHistory(){
  }
 }
 $('#damage').onclick=$('#history').onclick=showHistory;
+$('#keySettings').onclick=()=>{
+ clearInput();analog=[0,0];
+ editBindings(dialog,modal,bindings,(next,stored)=>{
+   bindings=next;showBindings();update();
+   game.focus({preventScroll:true});
+   toast(stored?'キー設定を保存しました':'保存できないため、このページを開いている間だけ反映します');
+ });
+};
 $('#mouseSettings').onclick=()=>{
  const row=(title,id,options)=>'<div class="pref"><label for="'+id+'">'+title+'</label><div class="select"><select id="'+id+'">'+
    options.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select></div></div>';
@@ -788,12 +834,12 @@ $('#help').onclick=()=>{
  modal('練習のしかた',`
  <h3>視点と移動</h3>
  <p>左ドラッグは視点だけ、右ドラッグは自分の向きと視点を回します。金色の矢印が自分の向きです。左右同時押しで前進。ホイールクリックでオートランを開始し、もう一度押すか移動キーで解除します。</p>
- <p>ホイールでズーム、中央ボタンドラッグで表示位置を移動。Q・E でも視点を回せます。C か方位ボタンで北を上に戻し、全体を表示します。盤面の「マウス設定」で感度、反転、円を描く回転、左クリック移動を変更できます。視点は各自で操作できます。</p>
+ <p>ホイールでズーム、中央ボタンドラッグで表示位置を移動。${key('turnLeft')}・${key('turnRight')} でも視点を回せます。${key('reset')} か方位ボタンで北を上に戻し、全体を表示します。盤面の「マウス設定」で感度、反転、円を描く回転、左クリック移動を変更できます。視点は各自で操作できます。</p>
  <p>タッチ操作ではタップで移動し、2本指で回転・拡大縮小・平行移動ができます。</p>
  <p>光塵の剣では、上部に基準点へ向かう2本の発生方向が出ます。上下左右は現在の画面が基準です。矢印は帯の進む方向を示します。</p>
  <h3>コントローラー</h3>
- <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティック・十字キーで移動、右スティックの左右で回転。L1・R1 で縮小・拡大、L3 で自分を中央に、R3 で北向きに戻せます。</p>
- <p>× / A または OPTIONS / Menu で開始・一時停止・手動判定。○ / B で一時停止。□ / X でアムレン・堅実魔・LB3。△ / Y で光塵の剣中のスプリント。ルームではホストが進行を操作します。</p>
+ <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティック・十字キーで移動、右スティックの左右で回転。${padKey('zoomFar')}・${padKey('zoomNear')} で縮小・拡大、${padKey('focus')} で自分を中央に、${padKey('reset')} で北向きに戻せます。</p>
+ <p>${padKey('go')} で開始・一時停止・手動判定。${padKey('pause')} で一時停止。${padKey('guard')} でアムレン・堅実魔、${padKey('lb')} でLB3。${padKey('sprint')} で光塵の剣中のスプリント。ルームではホストが進行を操作します。</p>
  <h3>金色の矢印が付いているのが自分です</h3>
  <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
@@ -801,16 +847,17 @@ $('#help').onclick=()=>{
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
  <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
  <h3>操作</h3>
- <p><strong>移動</strong>　WASD・矢印キー・左右同時押し・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
- <p>再生速度を「手動」にすると制限時間がなくなり、Space で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
- <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋R では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
+ <p>「キー設定」でキーボードとゲームパッドの割り当てを変更できます。キーボードのサブ欄にはもう1つキーを登録できます。</p>
+ <p><strong>移動</strong>　${directions.map(id=>bindings.keyboard[id].map(keyName).join(' / ')).join('、')}・左右同時押し・タップ<br><strong>開始／停止</strong>　${key('go')}　　<strong>最初から</strong>　${key('restart')}<br><strong>アムレン／堅実魔</strong>　${key('guard')}（リターン残り2秒から）</p>
+ <p>再生速度を「手動」にすると制限時間がなくなり、${key('go')} で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
+ <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋${key('restart')} では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
  <h3>P5　最終フェーズ</h3>
  <p>ぬけまる式の配置を基にした位置取り練習です。タイムライン上部から周回とギミックを選べます。攻撃範囲・判定間隔・LBの受付時間は目安です。アク・モーン詠唱開始時のMT位置で正面を固定します。星霊の剣では正面は南です。</p>
  <p><strong>光塵の剣</strong>　6本の線は基準点から10m。1本から内外に光と闇が幅5mずつ進みます。発光は線が出てから4.1秒、8.1秒、12.1秒。各組はその7秒後に着弾し、以後2秒おきに進みます。各組の2発目が通過した直後（13.1秒・17.1秒・21.1秒）に交点へ。27秒でボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4で頭割りします。</p>
- <p>光塵の剣の移動速度は毎秒6m。等速・倍速練習では Shift かスプリントボタンで各周1回、10秒間1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。基準点の距離（中心から7m）・組み合わせ（32通り）・時刻は攻略情報と練習用の推定値です。</p>
+ <p>光塵の剣の移動速度は毎秒6m。等速・倍速練習では ${key('sprint')} かスプリントボタンで各周1回、10秒間1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。基準点の距離（中心から7m）・組み合わせ（32通り）・時刻は攻略情報と練習用の推定値です。</p>
  <p><strong>パラダイスリゲインド</strong>　第1塔を6時に見ます。光先は右待機、闇先は左待機。ヒラは1塔目、D1・D2は待機側の逆、D3・D4は待機側の塔へ。扇はMTからSTへ交代。扇担当以外の最遠に光、最近に闇の線が付きます。</p>
  <p><strong>星霊の剣</strong>　左下と右下の直線頭割りはタンク、近接、遠隔、ヒーラーの順で先頭に。残留範囲を避け、先頭で受けた人だけが次から反対の列へ移ります。</p>
- <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。左下のLB3ボタンが光ったら、クリックか F キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後にSpaceで判定します。</p>
+ <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。左下のLB3ボタンが光ったら、クリックか ${key('lb')} キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後に${key('go')}で判定します。</p>
  <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
@@ -832,7 +879,7 @@ $('#help').onclick=()=>{
  <p><strong>赤風</strong>　黄線の範囲が消えたら、南東は5時、南西は7時の外周へ。床のラグビーボール模様の先端に立ちます。青3人は赤風の少し内側で、対角のエラプに向けて並びます。緑の破線はノックバックの予想経路です。目標に入ると自分の位置に合わせて変わります。</p>
  <p><strong>竜頭</strong>　北から左右に分かれて円周を進みます。赤氷はB・Dの外側、赤風は無色の砂時計の着弾後に2・3の外側で鼻先に当たります。ガイドの水色の点線は竜頭の軌道、矢印は自分の移動先です。</p>
  <p><strong>大波</strong>　東西と南北それぞれ4列。オレンジの帯の矢印は波が進む方向を示します。判定時に表示された帯の外ならどこでも成功です。東西の2列目では紫の砂時計も避けてください。手動では1列ごとに位置を判定します。</p>
- <p><strong>デバフの秒数</strong>　時間結晶のデバフ付与から33秒後、南北の大波4列目と同時に足元を記録します。設置後は青い円が戻り先です。4秒後にテイカー、さらに3秒後にリターンが発動します。残り2秒または1秒で F キーか画面下のボタンを押します。手動では残り2秒で止まります。</p>
+ <p><strong>デバフの秒数</strong>　時間結晶のデバフ付与から33秒後、南北の大波4列目と同時に足元を記録します。設置後は青い円が戻り先です。4秒後にテイカー、さらに3秒後にリターンが発動します。残り2秒または1秒で ${key('guard')} キーか画面下のボタンを押します。手動では残り2秒で止まります。</p>
  <p><strong>ホーリーウィング</strong>　リターンから約4秒後に東西から1発目、約8秒後に南北から2発目が来ます。光る両翼が出た側から反対側へ吹き飛びます。アムレン・堅実魔は6秒間有効で、1発目だけを防ぎます。2発目は全員が南北の大波の進行方向へ、フィールドの半径分ほど吹き飛びます。場外に出た時点で練習が止まります。</p>
  <p>手動でもウィング中は自動進行します。タイムラインから直接「ホーリーウィング」を選ぶと、1発目の対策を使用済みの状態から始まります。</p>
  <p><strong>Attack Me</strong>　時間結晶の開始時に、青牙の4人に攻撃1〜4が自動で付きます。頭上とパーティ欄で番号を確認してください。同じ配置での再挑戦では番号が変わりません。</p>
@@ -1244,6 +1291,6 @@ function openJobEditor(fromLobby){
 
 let handler;
 window.addEventListener('resize',()=>{clearTimeout(handler);handler=setTimeout(resize,140)});
-resize();ready();requestAnimationFrame(frame);
+showBindings();resize();ready();requestAnimationFrame(frame);
 if('ResizeObserver' in window)new ResizeObserver(()=>{clearTimeout(handler);handler=setTimeout(resize,85)}).observe($('.board'));
 if(location.hash.startsWith('#room=')&&validCode(roomCode(location.hash)))openLobby();

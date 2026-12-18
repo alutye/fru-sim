@@ -1,4 +1,4 @@
-import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=30';
+import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=36';
 import {bindTimers} from './effects.js?v=14';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
@@ -343,7 +343,7 @@ export function build(mode,caseData){
      '南北の大波4列目と同時に位置を記録。',13,{aim:all(ysite),wave:wavePair(1,n,3)});
    const spread2=all(i=>tank(i)?ysite(i):[[0,0],[0,0],[-61,3],[61,3],[-38,38],[38,38],[-25,-22],[25,-22]][i].map(v=>v*(-n)));
    add('take2','テイカー散開',4,spread2,i=>tank(i)?'設置位置で待機。欠片と味方から離れて受ける。':ns(n)+'を正面にして散開。盤面の'+compass(spread2[i])+'で他の人と距離を取る。',spreadTolerance,{taker:c.taker});
-   add('return','リターン・ノックバック',3,spread2,i=>'その場で残り2秒から「'+(i===2||i===3||i===7?'堅実魔':'アームズレングス')+'」を使う。Fキーでも発動。',16,
+   add('return','リターン・ノックバック',3,spread2,(i,key='F')=>'その場で残り2秒から「'+(i===2||i===3||i===7?'堅実魔':'アームズレングス')+'」を使う。'+key+'キーでも発動。',16,
     {yform,skill:true});
    const landings=yform.map(p=>wingTarget(p,1,n));
    add('wings','ホーリーウィング',wingTiming.end,landings,()=>ew(x)+'からの1発目だけを無効化。2発目は'+ns(n)+'から'+ns(-n)+'へ吹き飛ぶ。',18,{back:yform});

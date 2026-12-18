@@ -1,3 +1,4 @@
+import {defaults} from './bindings.js?v=36';
 // Gamepad API standard mapping. Digital actions fire on a rising edge.
 // Sticks have a radial dead zone; diagonals never exceed full run speed.
 export function stick(x=0,y=0,dead=.19){
@@ -8,7 +9,7 @@ export function stick(x=0,y=0,dead=.19){
 }
 export function padReader(){
  let active=-1,held=[],last=0;
- return (list,now,enabled=true)=>{
+ return (list,now,enabled=true,map=defaults.pad,p5=false)=>{
    const pads=Array.from(list||[]).filter(p=>p&&p.connected!==false&&p.mapping==='standard');
    const pad=pads.find(p=>p.index===active)||pads[0];
    const elapsed=Math.max(0,Math.min(.08,(now-last)/1000));last=now;
@@ -21,10 +22,9 @@ export function padReader(){
      const x=axis(14,15),y=axis(12,13);
      result.dir=x||y?stick(x,y):stick(pad.axes[0],pad.axes[1]);
      result.yaw=stick(pad.axes[2],0,.21)[0]*elapsed*3.25;
-     result.zoom=Math.exp(axis(4,5)*elapsed*1.35);
-     result.go=press(0)||press(9);result.pause=press(1);
-     result.skill=press(2);result.sprint=press(3);
-     result.reset=press(11);result.focus=press(10);
+     result.zoom=Math.exp(axis(map.zoomFar[0],map.zoomNear[0])*elapsed*1.35);
+     for(const action of ['go','pause','sprint','reset','focus'])result[action]=map[action].some(press);
+     result.skill=map[p5?'lb':'guard'].some(press);
    }
    active=pad.index;held=buttons;
    return result;

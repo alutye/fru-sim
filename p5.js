@@ -224,7 +224,7 @@ export function buildFinal(patterns){
  }
  function addLB(label,sec,ids,job,min,max){
    const pos=group(i=>[side(i)*(10+12*(rank[i]%2)),24+14*Math.floor(rank[i]/2)]);
-   add(label,sec,pos,i=>ids.includes(i)?job+'LB3をゲージの点灯中に発動。Fキーか画面下のボタン。':job+'LB3を確認。集まって次の攻撃に備えます。',
+   add(label,sec,pos,(i,key='F')=>ids.includes(i)?job+'LB3をゲージの点灯中に発動。'+key+'キーか画面下のボタン。':job+'LB3を確認。集まって次の攻撃に備えます。',
      i=>ids.includes(i)?job+'LB3':'集合',{kind:'lb',lb:{ids,job,min,max}});
  }
  addLB('パラダイスロスト',9,[4,5],'近接',.44,.82);

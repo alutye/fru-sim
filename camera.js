@@ -158,13 +158,6 @@ export function createCamera(){
    for(const name of ['pointerup','pointercancel','lostpointercapture'])screen.addEventListener(name,release);
    window.addEventListener('blur',clear);
    document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
-   document.addEventListener('keydown',e=>{
-     if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||e.target.tagName==='SELECT')return;
-     if(e.code==='KeyC')reset();
-     if(e.code==='KeyQ'||e.code==='KeyE')view.spin((e.code==='KeyE'?1:-1)*Math.PI/12);
-     if(e.code==='Minus'||e.code==='NumpadSubtract')view.scale(1/1.12);
-     if(e.code==='Equal'||e.code==='NumpadAdd')view.scale(1.12);
-   });
  }
  let prev;
  function begin(player){
