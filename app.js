@@ -184,8 +184,8 @@ function badge(i,active){
  if(id==='bait')return s.marks[i]+'マーカー';
  if(id==='open')return i<4?'北組':'南組';
  if(['place','take2','return','wings'].includes(id)&&!active.includes('fang'))return pictures+(i<2?(i===0?'左前':'右前'):'中央組');
- const n=marking(id)&&!marks.taken.has(i)?marks.slots.indexOf(i):-1;
- return '<span class="effects">'+pictures+'</span>'+(n>=0?'<span class="num" title="白円の番号">'+(n+1)+'</span>':'')
+ // Attack markers belong on the arena and in the personal prompt.
+ return '<span class="effects">'+pictures+'</span>'
 }
 // Same seat order as roles. The two thin gauges are sample HUD values only.
 const jobs=[
@@ -194,9 +194,9 @@ const jobs=[
  ['mnk','モンク','モンク',146250],['drg','竜騎士','竜騎士',148920],
  ['dnc','踊り子','踊り子',136480],['smn','召喚士','召喚士',130380]
 ];
-function jobIcon(i){
+function jobIcon(i,numbered=false){
  const [id,title]=jobs[i];
- return '<span class="job" title="'+title+'"><img src="./jobs/'+id+'.png" alt="'+title+'" width="32" height="32"></span>';
+ return '<span class="job" title="'+title+'"><img src="./jobs/'+id+'.png" alt="'+title+'" width="32" height="32">'+(numbered?'<em aria-hidden="true">'+(i+1)+'</em>':'')+'</span>';
 }
 function members(){
  const a=data.c.order.indexOf(me),partner=data.c.order[a^1];
@@ -214,7 +214,7 @@ function members(){
   const gauge='<span class="gauge" aria-hidden="true" title="HP・MPは表示例です"><span>'+hp+'</span><span>10000</span></span>';
   const ident='<span class="identity"><span class="who"><small>Lv100</small><b>'+r+'</b><span>'+short+'</span></span>'+gauge+'<span class="detail">'+caption+mark+'</span></span>';
   const description=name+' '+active[i].map(key=>key==='rewind'&&s.returnIn?'リターン':names[key]).join('、')+(isDown?' 与ダメージ低下':'');
-  return '<button class="member '+type+(showEffects?' crystal':'')+'" data-role="'+i+'" aria-pressed="'+(i===me)+'" aria-label="'+r+'を操作" aria-description="'+description+'" title="'+r+' '+name+'">'+jobIcon(i)+ident+'<span class="status">'+(lead?'':badge(i,active[i]))+'</span></button>'
+  return '<button class="member '+type+(showEffects?' crystal':'')+'" data-role="'+i+'" aria-pressed="'+(i===me)+'" aria-label="'+r+'を操作" aria-description="'+description+'" title="'+r+' '+name+'">'+jobIcon(i,true)+ident+'<span class="status">'+(lead?'':badge(i,active[i]))+'</span></button>'
  }).join('');
  counters=Array.from(document.querySelectorAll('[data-expiry]'),node=>({node,end:Number(node.dataset.expiry)}));
 }
@@ -574,7 +574,7 @@ $('#help').onclick=()=>{
  <p>北は H1・H2・MT・ST、南は D1・D2・D3・D4。中央の2人が少し外側に出るように並びます。足元の金の鎖が線付きの目印です。金の線をリボン型にします。四角なら線付きタンクと東の線付きDPS、砂時計ならタンクと西の線付きDPSが交代。線なしは扇誘導です。</p>
  <p>${statusImages(['water'])} はウォタガ。塔を決めた後、ウォタガが同じ側に偏る場合は、線なしの水持ちが同じ列の扇担当と南北を交代。宵闇はタンク無敵、アク・モーンは1回目MT、2回目STが単独で受けます。</p>
  <h3>時間結晶</h3>
- <p>初期配置では、パーティ欄の左から魔法、赤爪または青牙、リターンが並び、3人にはクワイタスも付きます。移動ガイドをオフにすると、担当名を隠してアイコンで判断できます。攻撃番号は白円の担当を示します。</p>
+ <p>初期配置では、パーティ欄の左から魔法、赤爪または青牙、リターンが並び、3人にはクワイタスも付きます。移動ガイドをオフにすると、担当名を隠してアイコンで判断できます。盤面の攻撃番号は白円の担当を示します。</p>
  <div class="legend">${Object.keys(names).map(key=>'<span>'+statusImages([key])+names[key]+'</span>').join('')}</div>
  <p>赤氷と赤風は西から H1・MT・ST・D1・D2・D3・D4・H2 の優先順。北の紫線側にエラプ、対角にほかの青3人。赤氷はエラプのいない側が爆走します。</p>
  <p><strong>砂時計</strong>　6個の砂時計が、南北の黄線、線なし、紫線の順に2個ずつ発動します。発動済みの砂時計は最後のペアが終わるまで灰色で残ります。オレンジの円は床模様に合わせた半径約12mの範囲です。初期配置、ホーリー、東西の大波・待機の各判定時に円の外へ出てください。</p>

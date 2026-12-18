@@ -357,6 +357,7 @@ nav button:disabled,.entry:disabled{opacity:.85}
 #members .member[aria-pressed=true]{border-color:#e6c586b3;background:linear-gradient(90deg,#f1c26938,#d49f4d19 87%,#fff3ce10);box-shadow:inset 2px 0 #ffdfa0}
 .job{width:2rem;height:2rem;flex:none;display:grid;place-items:center;position:relative}
 .job img{position:absolute;left:-10%;top:-10%;width:120%;height:120%;filter:drop-shadow(0 1px 1px #000)}
+.job em{position:absolute;z-index:1;bottom:-4px;left:-4px;font:italic 800 .78rem/1 Arial,sans-serif;color:#fff;text-shadow:-1px -1px 1px #060916,1px 1px 1px #060916,-1px 1px 1px #060916,1px -1px 1px #060916}
 .job:after{content:"";height:3px;width:72%;position:absolute;bottom:0;right:1px;background:var(--c);box-shadow:0 0 3px var(--edge);border-radius:2px}
 .identity{position:relative;align-content:center;gap:3px;min-width:0;color:#f6fcff}
 .who{gap:4px;font-weight:650;white-space:nowrap;font-size:.85rem;letter-spacing:0;line-height:1}
@@ -370,20 +371,18 @@ nav button:disabled,.entry:disabled{opacity:.85}
 .identity:has(.detail:not(:empty)) .gauge span{color:transparent;text-shadow:none}
 .detail .you,.detail .down,.detail .assignment{font-size:.72rem;white-space:nowrap;line-height:1}
 .detail .you{display:inline;margin-left:auto}
-#members .status{justify-content:flex-start;width:6.85rem;gap:4px;font-size:.8rem;line-height:1;color:#d0e0f4}
+#members .status{justify-content:flex-start;width:6.1rem;gap:4px;font-size:.8rem;line-height:1;color:#d0e0f4}
 #members .effects{gap:1px;align-items:start}
 #members .timed small{font-size:.77rem}
 #members .effect{width:1.27rem;height:1.25rem}
-#members .num{width:1.12rem;height:1.12rem;margin-left:auto}
 #roomSeats button>span:not(.job){font-size:.82rem}
 @container (max-width:249px){
  .member .who small{display:none}
  .member .job{width:1.7rem;height:1.7rem}
 }
 @container (max-width:242px){
- #members .member .status{width:6.08rem;gap:2px;font-size:.77rem}
+ #members .member .status{width:5.6rem;gap:2px;font-size:.77rem}
  #members .member .effect{width:1.12rem;height:1.12rem}
- #members .member .num{width:1rem;height:1rem}
  .who{font-size:.78rem;gap:3px}
  .who b{font-size:.87rem}
  .gauge{gap:5px}.gauge span{font-size:.67rem;letter-spacing:0}
@@ -392,7 +391,7 @@ nav button:disabled,.entry:disabled{opacity:.85}
  .detail .assignment~.you{display:none}
 }
 @container (max-width:216px){
- #members .member .status{width:5.8rem}
+ #members .member .status{width:5.4rem}
  #members .member .effect{width:1.06rem;height:1.06rem}
  .member .job{width:1.56rem;height:1.56rem}
  .member .who{font-size:.75rem}
