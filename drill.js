@@ -211,9 +211,9 @@ export function build(mode,caseData){
  const group=y=>all(i=>i).filter(i=>tier(i)===y);
  const unity=(num)=>{
    const tank=num===1?0:1,who=roles[tank],other=all(i=>i).filter(i=>i!==tank);
-   const solo=[0,57],gather=stack(other,[0,0],8);
+   const solo=[...waymarks.D],gather=stack(other,[0,0],8);
    const akh=makeStep('akh'+num,'アク・モーン '+(num===1?'Ⅰ':'Ⅱ'),4.5,all(i=>i===tank?solo:gather(i)),
-    i=>i===tank?'南で単独受け。中央の7人から離れて、4連撃に備える。':who+' が南で単独受け。残りの7人は中央で頭割り。',15,
+    i=>i===tank?'Dマーカー側（西）で単独受け。中央の7人から離れて4連撃を受ける。':who+' がDマーカー側（西）で単独受け。残りの7人は中央で頭割り。',15,
     {aim:all(i=>i===tank?solo:[0,0]),tank});
    const afah=makeStep('afah'+num,'モーン・アファー '+(num===1?'Ⅰ':'Ⅱ'),3.5,center,()=> '中央で8人頭割り。実戦では2体のHP差にも注意。',15,{aim:all(()=>[0,0])});
    return [akh,afah];
@@ -263,7 +263,7 @@ export function build(mode,caseData){
   const withBait=points=>all(i=>i===l.tank?baitPoint:points[i]);
   add('dance','宵闇の舞踏技',4.5,withBait(akh.pos),i=>{
     if(i===l.tank)return ew(far)+'の外周へ離れ、無敵で2回受ける。';
-    const where=i===akh.tank?'南の単独受け位置':'中央の頭割り位置';
+    const where=i===akh.tank?'D側（西）の単独受け位置':'中央の頭割り位置';
     return 'アク・モーンと同じ'+where+'で待機。'+roles[l.tank]+' が外周に誘導する。';
   },i=>i===l.tank?14:akh.radius,{aim:withBait(akh.aim),far});
   list.push(akh,afah);

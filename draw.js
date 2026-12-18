@@ -3,7 +3,7 @@ import {turn} from './camera.js?v=31';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=30';
 import {marking,orbVisible,wingIndex} from './practice.js?v=30';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=30';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=34';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -406,7 +406,7 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    glow('#ffb735',2);poly(p,null,'#f9ca6b',1.08);unglow();poly(p,null,'#fff7ca',.39)
  }
  if(id.startsWith('akh')||id.startsWith('afah')){
-   for(let pt of id.startsWith('akh')?[zero,[0,57]]:[zero]){
+   for(let pt of id.startsWith('akh')?[zero,s.aim[s.tank]]:[zero]){
     ring(pt,shareRadius,lit);circle(pt,shareRadius-(q*4%1)*15,null,lit+'a9',.5)
    }
  }
