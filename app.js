@@ -1,9 +1,9 @@
-import {installJobPins} from './pins.js?v=17';
+import {installJobPins} from './pins.js?v=19';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=14';
 import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=14';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,fromPointer,setJobIcons} from './draw.js?v=17';
-import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=16';
+import {resize,render,fromPointer,setJobIcons} from './draw.js?v=19';
+import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=19';
 import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=14';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=14';
 const $=s=>document.querySelector(s);
@@ -566,11 +566,11 @@ function showHistory(){
 $('#damage').onclick=$('#history').onclick=showHistory;
 $('#help').onclick=()=>{
  modal('練習のしかた',`
- <h3>金色のリングが自分です</h3>
+ <h3>金色の三角が付いたジョブが自分です</h3>
  <p>パーティから担当を選択し、「練習開始」または盤面をクリック。ソロではほかの7人が自動で動きます。上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
- <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは待機中に自分のジョブを変更でき、ホストはNPCも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。</p>
+ <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは待機中に自分のジョブを変更でき、ホストはNPCも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
  <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
  <h3>操作</h3>
  <p><strong>移動</strong>　WASD・矢印キー・クリック・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
