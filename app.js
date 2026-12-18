@@ -6,7 +6,7 @@ import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v
 import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=34';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
 import {resize,render,setJobIcons} from './draw.js?v=34';
-import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=19';
+import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
 import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=30';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
 const $=s=>document.querySelector(s);
@@ -309,6 +309,10 @@ function setJobs(ids,persist=false){
 function jobIcon(i,numbered=false,id=jobs[i]){
  const title=jobName(id);
  return '<span class="job" title="'+title+'"><job-pin role="img" data-job="'+id+'" aria-label="'+title+'"></job-pin>'+(numbered?'<em aria-hidden="true">'+(i+1)+'</em>':'')+'</span>';
+}
+function jobOptions(i,selected){
+ return choices(i).map(([title,ids])=>'<optgroup label="'+title+'">'+ids.map(code=>
+   '<option value="'+code+'" '+(selected===code?'selected':'')+'>'+jobName(code)+'</option>').join('')+'</optgroup>').join('');
 }
 function members(){
  const a=data.c.order.indexOf(me),partner=data.c.order[a^1];
@@ -736,7 +740,8 @@ document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{
 });
 function modal(title,content,foot){
  pause();$('#dialogTitle').textContent=title;$('#content').innerHTML=content;$('#dfoot').innerHTML=foot;
- dialog.showModal();dialog.scrollTop=0;
+ if(!dialog.open)dialog.showModal();
+ dialog.scrollTop=0;
 }
 $('#close').onclick=()=>dialog.close();
 dialog.onclick=e=>{if(e.target===dialog){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()}};
@@ -793,7 +798,7 @@ $('#help').onclick=()=>{
  <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
- <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは待機中に自分のジョブを変更でき、ホストはNPCも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
+ <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
  <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
  <h3>操作</h3>
  <p><strong>移動</strong>　WASD・矢印キー・左右同時押し・タップ<br><strong>開始／停止</strong>　Space　　<strong>最初から</strong>　R<br><strong>アムレン／堅実魔</strong>　F（リターン残り2秒から）</p>
@@ -964,12 +969,17 @@ function roomMessage(key,m){
    return;
  }
  if(!actor)return;
- if(m.type==='job'&&state==='ready'&&actor.role===m.role&&allowedJob(actor.role,m.code)){
-   const next=jobs.slice();next[actor.role]=m.code;setJobs(next);
-   refreshRoom();lastSend=0;return;
+ if(m.type==='job'){
+   // Only the owner of this seat may change its job. No encounter reset.
+   const next=changeSeatJob(jobs,actor.role,m);
+   if(next!==jobs){setJobs(next);members();roomControls()}
+   sendRoomNow();return;
  }
- if(m.type==='seat'&&state==='ready'&&chooseSeat(seats(),m.role)===m.role){
-   guests.set(key,newActor(m.role,botStart[m.role]));refreshRoom();lastSend=0;return;
+ if(m.type==='seat'){
+   if(state==='ready'&&chooseSeat(seats(),m.role)===m.role){
+     guests.set(key,newActor(m.role,botStart[m.role]));refreshRoom();
+   }
+   sendRoomNow();return;
  }
  if(m.round!==round||state!=='run'||flight)return;
  if(m.type==='sprint'&&s.lines&&actor.sprintEnd===null&&!lead&&rate){actor.sprintEnd=bladeClock(s,elapsed/s.sec)+10;return}
@@ -977,6 +987,12 @@ function roomMessage(key,m){
  if(m.type==='guard'&&canProtect(s,elapsed)&&!actor.guard){
    actor.guard=true;actor.until=immunityAfterReturn(s.returnIn-elapsed);
  }else acceptInput(actor,m);
+}
+// Background tabs can stop rendering. Acknowledge lobby changes immediately.
+function sendRoomNow(){
+ if(!net?.host||!lastPoses)return;
+ lastSend=0;
+ streamView(performance.now(),lastPoses);
 }
 function streamView(now,poses){
  if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?65:600))return;
@@ -1012,6 +1028,7 @@ function applyView(m){
  guard=m.guard;guardUntil=m.guardUntil;flight=m.flight;returnPoint=m.returnPoint;failure=m.failure;damage=m.damage;
  streak=m.streak;results=m.results.map(value=>['good','hurt','bad'].includes(value)?value:'');roster=m.roster;repeatPattern=m.repeatPattern;remoteDown=m.downs;
  live=m.poses[me];dest=m.dest;lastPoses=m.poses;
+ if(pendingJob&&(pendingJob.role!==me||pendingJob.code===jobs[me]))clearPendingJob();
  if(!visual||change||state!=='run')visual=m.poses;
  if(change||!marks)marks=createMarkers(data.c,me);
  marks.taken=new Set(m.taken);
@@ -1045,15 +1062,56 @@ function chooseRole(i){
  if(state!=='ready'){toast('ロール変更は待機中にできます');return}
  if(seats().includes(i))return;
  if(visitor())input({type:'seat',role:i});
- else{setRole(i);refreshRoom()}
+ else{setRole(i);refreshRoom();sendRoomNow()}
 }
 function refreshRoom(){members();clockText();roomControls()}
+let pendingJob=null;
+function clearPendingJob(){
+ clearTimeout(pendingJob?.timer);pendingJob=null;
+ const status=$('#roomJobStatus');
+ if(status)status.textContent='';
+}
+function jobFeedback(text){
+ const status=$('#roomJobStatus');
+ if(dialog.open&&status)status.textContent=text;
+ else toast(text);
+}
+function changeOwnJob(code){
+ if(!net||!seats().includes(me)||!allowedJob(me,code))return;
+ if(!pendingJob&&code===jobs[me])return;
+ if(net.host){
+   setJobs(changeSeatJob(jobs,me,{role:me,code}));update();sendRoomNow();
+   return;
+ }
+ clearPendingJob();
+ const retry=()=>{
+   clearPendingJob();roomControls();
+   jobFeedback('ジョブ変更を確認できません。接続後にもう一度選んでください。');
+ };
+ if(!input({type:'job',role:me,code})){retry();return}
+ pendingJob={role:me,code,timer:setTimeout(retry,5000)};
+ roomControls();
+}
+function syncJobPicker(connected){
+ const pick=$('#roomJob');
+ const role=connected?String(me):'';
+ if(pick.dataset.role!==role){
+   pick.dataset.role=role;
+   pick.innerHTML=connected?jobOptions(me,jobs[me]):'<option>接続中…</option>';
+   $('#roomRole').textContent=connected?roles[me]:'';
+ }
+ pick.disabled=!connected;
+ if(connected)pick.value=pendingJob?.code??jobs[me];
+ $('#roomJobIcon').innerHTML=connected?jobIcon(me,false,pick.value):'';
+ $('#roomJobStatus').textContent=pendingJob?'反映中…':'';
+}
+
 function roomControls(){
  const other=visitor(),occupied=seats();
  $('#room span').textContent=net?'ルーム '+occupied.length+'/8':'ルーム';
  $('#room').classList.toggle('on',!!net);
  $('#partyLabel').textContent=net?occupied.length+'/8':'';
- $('#jobSetup').disabled=!!net&&(state!=='ready'||!occupied.includes(me));
+ $('#jobSetup').disabled=!!net&&!occupied.includes(me);
  for(const b of document.querySelectorAll('[data-mode],#speed,#roll,#reset,#setup,#chapter,#list button'))b.disabled=other;
  $('#speed option[value="0"]').disabled=!!net;
  btn.disabled=other;
@@ -1063,6 +1121,8 @@ function roomControls(){
  $('#roomStatus').textContent=networkNote;
  $('#toBoard').disabled=other&&!viewKey;
  $('#roomCount').textContent=occupied.length+' / 8人';
+ syncJobPicker(occupied.includes(me));
+ $('#roomHint').textContent=state==='ready'?'空き枠を選ぶと担当ロールを交代できます。':'ロールの交代はホストがリセットすると可能になります。';
  $('#roomSeats').innerHTML=roles.map((r,i)=>{
    const busy=occupied.includes(i),self=i===me;
    const label=busy?(i===occupied[0]?(self?'自分・ホスト':'ホスト'):self?'自分':'参加中'):'NPC';
@@ -1070,6 +1130,7 @@ function roomControls(){
  }).join('');
 }
 function leaveRoom(msg){
+ clearPendingJob();
  const wasHost=net?.host;setJobs(localJobs);
  net?.close();net=null;guests.clear();roster=[];viewKey='';visual=null;remoteDown=[];roomOpen=false;
  if(dialog.open)dialog.close();
@@ -1095,9 +1156,20 @@ function openLobby(){
  }
  const host=net.host;
  modal(host?'ルームを管理':'パーティ練習',
-   '<div class="invite"><div><small>招待コード</small><strong id="inviteCode"></strong></div><button class="fine" id="copyInvite">招待リンクをコピー</button></div><p id="roomStatus" role="status"></p><div class="roomHead"><b>担当ロール</b><span id="roomCount"></span></div><div id="roomSeats"></div><p class="smallNote">待機中に空き枠を選ぶと交代できます。'+(host?'全員が揃ったら画面を閉じて「練習開始」。開始・停止・再挑戦はホストが操作します。':'開始と進行はホストが操作します。自分の移動とノックバック対策を担当してください。')+'</p>',
+   `<div class="invite"><div><small>招待コード</small><strong id="inviteCode"></strong></div><button class="fine" id="copyInvite">招待リンクをコピー</button></div>
+   <p id="roomStatus" role="status"></p>
+   <div class="roomJobRow">
+    <label for="roomJob">自分のジョブ</label>
+    <div class="roomJobChoice"><span id="roomJobIcon"></span><b id="roomRole"></b>
+    <span class="select"><select id="roomJob" disabled></select></span></div>
+   </div>
+   <p id="roomJobStatus" role="status"></p>
+   <div class="roomHead"><b>担当ロール</b><span id="roomCount"></span>${host?'<button class="fine" id="roomPartyJobs">編成を変更</button>':''}</div>
+   <div id="roomSeats"></div><p class="smallNote"><span id="roomHint"></span>${host?'自分とNPCのジョブを変更できます。':'開始と進行はホストが操作します。'}</p>`,
    '<button class="fine" id="exitRoom">'+(host?'ルームを終了':'退出する')+'</button><button class="primary" id="toBoard">盤面へ</button>');
  $('#inviteCode').textContent=net.room;
+ $('#roomJob').onchange=e=>changeOwnJob(e.target.value);
+ if(host)$('#roomPartyJobs').onclick=()=>openJobEditor(true);
  $('#roomSeats').onclick=e=>{const b=e.target.closest('[data-seat]');if(b)chooseRole(Number(b.dataset.seat))};
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
@@ -1137,13 +1209,14 @@ function sendKeys(){
 window.addEventListener('pagehide',()=>net?.close());
 dialog.addEventListener('close',()=>{if(!dialog.open)roomOpen=false});
 $('#room').onclick=openLobby;
-$('#jobSetup').onclick=()=>{
- if(net&&state!=='ready')return;
+$('#jobSetup').onclick=()=>openJobEditor(false);
+function openJobEditor(fromLobby){
+ if(net&&!seats().includes(me))return;
  const self=me,guest=visitor(),draft=jobs.slice();
+ if(guest&&pendingJob?.role===self)draft[self]=pendingJob.code;
  const canEdit=i=>!net||i===self||(!guest&&!occupant(i));
  const rows=roles.map((role,i)=>{
-   const groups=choices(i).map(([title,ids])=>'<optgroup label="'+title+'">'+ids.map(code=>
-     '<option value="'+code+'" '+(draft[i]===code?'selected':'')+'>'+jobName(code)+'</option>').join('')+'</optgroup>').join('');
+   const groups=jobOptions(i,draft[i]);
    return '<label class="jobRow '+(i<2?'tank':i<4?'heal':'dps')+'"><span class="jobPreview">'+jobIcon(i)+'</span><b>'+role+'</b><span class="select"><select aria-label="'+role+' のジョブ" data-slot="'+i+'" '+(canEdit(i)?'':'disabled')+'>'+groups+'</select></span></label>';
  }).join('');
  const note=guest?'自分のジョブを選んでください。':net?'自分とNPCのジョブを変更できます。':'選んだ編成はこのブラウザーに保存されます。';
@@ -1159,16 +1232,15 @@ $('#jobSetup').onclick=()=>{
  for(const el of controls)el.onchange=()=>preview(el,el.value);
  $('#resetJobs').onclick=()=>controls.forEach((el,i)=>{if(!el.disabled)preview(el,defaultJobs[i])});
  $('#saveJobs').onclick=()=>{
-   dialog.close();
-   if(net&&(state!=='ready'||me!==self))return;
+   if(net&&me!==self){dialog.close();return}
    if(guest){
-     input({type:'job',role:self,code:draft[self]});
-   }else{
-     const next=jobs.map((old,i)=>canEdit(i)&&!controls[i].disabled?draft[i]:old);
-     setJobs(next,!net);update();lastSend=0;
+     dialog.close();changeOwnJob(draft[self]);return;
    }
+   const next=jobs.map((old,i)=>canEdit(i)&&!controls[i].disabled?draft[i]:old);
+   setJobs(next,!net);update();sendRoomNow();
+   if(fromLobby&&net)openLobby();else dialog.close();
  };
-};
+}
 
 let handler;
 window.addEventListener('resize',()=>{clearTimeout(handler);handler=setTimeout(resize,140)});

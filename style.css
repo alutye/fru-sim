@@ -547,3 +547,26 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
  #returnSec{font-size:16px}
  #useLB kbd{display:none}
 }
+
+/* Keep the active player's selector separate from the eight seat buttons. */
+.roomJobRow,.roomJobChoice{display:flex;align-items:center;gap:10px}
+.roomJobRow{background:#0a2736;border:1px solid #5dd6c879;border-radius:10px;padding:11px 14px;margin:0 0 14px}
+.roomJobRow label{font-weight:700;color:var(--mint);white-space:nowrap}
+.roomJobChoice{margin-left:auto;min-width:0}
+#roomRole{font:700 1rem Arial;color:#fff}
+#roomJobIcon{display:flex}
+#content .roomJobChoice .select{width:210px;max-width:100%}
+#roomJob{height:40px;border-color:#62d7c777;background:#0d1b31;color:#fff}
+#roomJobStatus:empty{display:none}
+#roomJobStatus{font-size:.86rem;margin:-5px 0 12px;color:#ffda90}
+.roomHead{justify-content:flex-start}
+#roomCount{font-size:.85rem;color:var(--mint)}
+#roomPartyJobs{margin-left:auto;font-size:.85rem;padding:6px 10px}
+@media(max-width:525px){
+ .roomJobRow{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:9px 12px}
+ .roomJobChoice{margin:0}
+ #content .roomJobChoice .select{flex:1;min-width:0}
+ .roomJobRow label{font-size:.9rem}
+ .roomHead{gap:6px}
+ #roomPartyJobs{padding:5px 7px}
+}

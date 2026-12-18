@@ -19,6 +19,13 @@ const damage=[
 ];
 export const choices=i=>i<2?tanks:i<4?healers:damage;
 export const allowedJob=(i,code)=>Number.isInteger(i)&&i>=0&&i<8&&choices(i).some(([,ids])=>ids.includes(code));
+// Room job edits belong to the sender's current seat, even after a role swap.
+export function changeSeatJob(jobs,seat,{role,code}){
+ if(role!==seat||!allowedJob(seat,code)||jobs[seat]===code)return jobs;
+ const next=jobs.slice();
+ next[seat]=code;
+ return next;
+}
 export const validJobs=ids=>Array.isArray(ids)&&ids.length===8&&defaultJobs.every((_,i)=>allowedJob(i,ids[i]));
 export const jobName=code=>jobList[code][0];
 export const shortName=code=>jobList[code][1]||jobName(code);
