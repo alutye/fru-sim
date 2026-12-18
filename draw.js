@@ -1,19 +1,14 @@
 import {marking,orbVisible,wingIndex} from './practice.js?v=14';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
         coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=14';
-const sprites=new Map(), jobImages=new Map();
+import {jobArt} from './pins.js?v=17';
+const sprites=new Map();
 let partyJobs=[];
 export function setJobIcons(ids){
  if(partyJobs.length===ids.length&&ids.every((code,i)=>code===partyJobs[i]))return;
  partyJobs=ids.slice();
  sprites.clear();
- for(const code of ids){
-   if(jobImages.has(code))continue;
-   const img=new Image();
-   jobImages.set(code,img);
-   img.onload=()=>sprites.clear();
-   img.src='./jobs/'+code+'.png';
- }
+ for(const code of new Set(ids))jobArt(code).ready.then(()=>sprites.clear());
 }
 const floorArt=document.getElementById('floor-art');
 const waterArt=document.getElementById('water-art');
@@ -496,16 +491,15 @@ function paintActor(p,id,self,liquid,miss,protectedNow){
  const r=self?6.95:6.15;
  const [edge,high,low]=id<2?['#94caff','#397fe1','#113570']:id<4?['#88f3c4','#2aab81','#0b553f']:['#ffa0a2','#d65367','#82243d'];
  g.save();g.translate(...p);
- glow('#000716',2.25);circle([0,0],r+.55,'#020b17');unglow();
+ glow('#000716',2.25);circle([0,0],r+.55,partyJobs[id]?'#030a1880':'#020b17');unglow();
  const gold=miss?'#ff886e':'#ffda84';
  if(self){
    glow(gold,2.4);circle([0,0],r+1.56,null,gold,.91);unglow();
    poly([[0,-10.15],[-2.95,-14.25],[2.95,-14.25]],gold,'#2b2108',.33);
  }
- const code=partyJobs[id],img=jobImages.get(code);
- if(img?.complete&&img.naturalWidth){
-   // Leave the PNG's gold frame intact, including the transparent outer pad.
-   const side=2.36*r;
+ const code=partyJobs[id],img=code&&jobArt(code).image;
+ if(img?.getContext||img?.complete&&img.naturalWidth){
+   const side=2.32*r;
    g.drawImage(img,-side/2,-side/2,side,side);
    if(partyJobs.indexOf(code)!==partyJobs.lastIndexOf(code)){
      g.beginPath();g.roundRect(-9,1.6,8.5,5.4,1.3);fill('#08152b');stroke(edge,.36);

@@ -1,7 +1,8 @@
+import {installJobPins} from './pins.js?v=17';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=14';
 import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding} from './drill.js?v=14';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,fromPointer,setJobIcons} from './draw.js?v=16';
+import {resize,render,fromPointer,setJobIcons} from './draw.js?v=17';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs} from './jobs.js?v=16';
 import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=14';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=14';
@@ -196,6 +197,7 @@ try{
  const saved=JSON.parse(localStorage.getItem(settingsKey));
  if(validJobs(saved))localJobs=saved;
 }catch{}
+installJobPins();
 let jobs=localJobs.slice();
 setJobIcons(jobs);
 function setJobs(ids,persist=false){
@@ -208,7 +210,7 @@ function setJobs(ids,persist=false){
 }
 function jobIcon(i,numbered=false,id=jobs[i]){
  const title=jobName(id);
- return '<span class="job" title="'+title+'"><img src="./jobs/'+id+'.png" alt="'+title+'" width="32" height="32">'+(numbered?'<em aria-hidden="true">'+(i+1)+'</em>':'')+'</span>';
+ return '<span class="job" title="'+title+'"><job-pin role="img" data-job="'+id+'" aria-label="'+title+'"></job-pin>'+(numbered?'<em aria-hidden="true">'+(i+1)+'</em>':'')+'</span>';
 }
 function members(){
  const a=data.c.order.indexOf(me),partner=data.c.order[a^1];
