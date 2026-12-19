@@ -1,7 +1,7 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,afterBait,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=59';
-import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=59';
-import {followStacks,createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=59';
+import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,afterBait,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=60';
+import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=60';
+import {takeOverNpc,followStacks,createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=60';
 import {approach,moveSpeed,createWalk,isWalkStep} from '../walk.js?v=55';
 import {freshCasts,remaining,castInRoom,distanceBudget,skills} from '../actions.js?v=59';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
@@ -44,23 +44,29 @@ export class Encounter{
   return s.kind==='tower'?towerDeadline(s,this.beat):s.wave&&!this.beat?s.sec*s.wave.split:s.sec;
  }
  join(id,wanted){
-  if(this.players.has(id)||this.state!=='ready'||this.countdown)return false;
+  if(this.players.has(id))return false;
   const role=chooseSeat(this.roster,wanted);
   if(role<0)return false;
+  const position=this.players.size&&this.state!=='ready'?this.poses()[role]:null;
   this.players.set(id,{role});
   if(this.players.size===1)this.reset(0,true,false);
-  else this.initPlayer(this.players.get(id));
+  else{
+   const actor=this.players.get(id);
+   this.initPlayer(actor);
+   if(position)takeOverNpc(actor,position,this.steps,this.idx,this.stageBase,this.elapsed,this.data.c,this.marks,this.misses.length);
+  }
   return true;
  }
  leave(id){
   const a=this.players.get(id);if(!a)return;
   if(id===this.owner)this.countdown=0;
   if(this.walk)this.walk.poses[a.role]=a.p.slice();
+  if(this.followers[a.role])this.followers[a.role]=a.p.slice();
   this.players.delete(id);this.humans.delete(a.role);
  }
  initPlayer(a,retry=false){
   const s=this.step,point=this.start[a.role],back=retry&&a.back?a.back:null;
-  Object.assign(a,{...idle(),ack:0,p:point.slice(),casts:freshCasts(!!s.back),damage:retry&&a.damage?.index<this.idx?a.damage:null,
+  Object.assign(a,{...idle(),since:0,midPull:false,ack:0,p:point.slice(),casts:freshCasts(!!s.back),damage:retry&&a.damage?.index<this.idx?a.damage:null,
    back:s.returnIn?back||this.steps.find(x=>x.id==='place').aim[a.role]:null,
    flight:s.back?wingPath(point,this.data.c,skills.guard.duration-2):null});
   this.humans.set(a.role,a);
@@ -230,7 +236,9 @@ export class Encounter{
    for(const a of this.players.values()){
     if(a.flight){
      const f=wingFrame(a.flight,this.elapsed);this.beat=f.index;a.p=f.point;
-     if(f.fall)this.miss(a.role,(f.index+1)+'発目で場外へ');
+     if(f.fall)this.miss(a.role,(f.index+1)+'発目で場外へ',{cause:a.flight[0].blocked?
+      '2発目は防げません。リターンの設置位置を確認してください。':
+      a.casts.guard==null?'ノックバック対策が未発動':'1発目までに効果切れ'});
     }else if(!s.knock?.includes(a.role)||this.elapsed>=.42){
      const before=a.p;
      moveActor(a,distanceBudget(movementSpeed(s),dt,a.casts,from,this.clock),s);
@@ -299,7 +307,8 @@ export class Encounter{
  }
  view(id,at,poses,links,reported=0){
   const a=this.players.get(id);
-  return {type:'view',at,links,round:this.round,mode:this.mode,fullAttempt:this.fullAttempt,jobs:this.jobs,
+  reported=Math.max(reported,a.since);
+  return {type:'view',at,links,round:this.round,mode:this.mode,fullAttempt:this.fullAttempt&&!a.midPull,midPull:a.midPull,jobs:this.jobs,
    idx:this.idx,lbUsed:this.lbUsed,facing:this.facing,soloMark:this.step.soloMark,drops:this.step.drops,elapsed:this.elapsed,beat:this.beat,
    rate:this.rate,lead:this.lead,countdown:this.countdown,pullId:this.pullId,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
    roster:this.roster,taken:[...this.marks.taken],heads:this.step.intercept?[...this.marks.heads]:undefined,misses:this.misses.length>reported?this.misses.slice(reported):undefined,repeatPattern:this.repeatPattern,

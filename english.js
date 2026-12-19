@@ -36,6 +36,25 @@ P4通し|Full P4
 ミス記録|Mistake log
 ミス記録 {}|Mistakes {1}
 今回の練習|This attempt
+続ける|Continue
+自分の画面だけ停止中です|Only your view is paused.
+続けるとルームの現在の場面に戻ります|Continue to rejoin the room at the current step.
+一時停止中です|Practice is paused.
+続けるとここから再開します|Continue to resume from here.
+続けると練習結果を表示します|Continue to view your results.
+希望ロール|Preferred role
+途中参加できます|You can join during a pull.
+希望ロールが埋まっている場合は、空いているロールに入ります|If your preferred role is taken, you’ll get an open role.
+時間をおいてもう一度参加してください|Please try joining again later.
+自分の頭割り範囲に必要な人数が集まりませんでした|Too few players were inside your stack.
+どちらのウォタガの範囲にも入っていません|You missed both Water circles.
+{}の頭割り範囲から外れました|You were outside {1}’s stack.
+担当の塔に入っていません|You missed your assigned tower.
+ウォタガの人数が4人ずつに分かれていません|Water did not split into two groups of four.
+リターンの記録位置がY字の担当範囲から外れています|Your recorded point was outside your part of the Y formation.
+担当の直線範囲に入っていません|You were outside your assigned lane.
+誘導タンクが最遠になっていないか、味方が円範囲に入っています|The bait tank was not farthest away, or the circle clipped another player.
+リターンの設置位置を確認してください|Check your recorded Return position.
 {} 場面をノーミスで通過|{1} checkpoints without mistakes.
 ミス記録で原因と位置を確認できます|Open the mistake log to review causes and positions.
 被弾記録|Hit log

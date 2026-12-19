@@ -1,4 +1,4 @@
-import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=59';
+import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=60';
 import {guardName,defaultJobs} from './jobs.js?v=35';
 import {bindTimers,wingTiming} from './effects.js?v=58';
 // Coordinates are arena-relative, east and south positive.
@@ -92,14 +92,19 @@ export function fanTargets(positions){
 function angleGap(a,b){
  return Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
 }
-function fanError(s,positions){
+// Individual checks must not report another pair's cone to all eight seats.
+function fanError(s,positions,seat){
  const targets=fanTargets(positions);
  for(const {i,r,angle} of targets){
-   if(!s.fans.includes(i))return roles[i]+' が塔と扇の両方の対象です';
-   if(r<1)return '中央から離れて扇を誘導';
-   if(angleGap(angle,-Math.PI/2)<=coneHalfAngle+Math.asin(fragmentRadius/Math.abs(fragment[1])))return '扇が北の欠片に当たります';
+   const mine=seat==null||seat===i;
+   if(!s.fans.includes(i)){
+     if(mine)return roles[i]+' が塔と扇の両方の対象です';
+     continue;
+   }
+   if(mine&&r<1)return '中央から離れて扇を誘導';
+   if(mine&&angleGap(angle,-Math.PI/2)<=coneHalfAngle+Math.asin(fragmentRadius/Math.abs(fragment[1])))return '扇が北の欠片に当たります';
    for(const [j,[x,y]] of positions.entries()){
-     if(i!==j&&angleGap(Math.atan2(y,x),angle)<=coneHalfAngle+1e-8)
+     if((mine||seat===j)&&i!==j&&angleGap(Math.atan2(y,x),angle)<=coneHalfAngle+1e-8)
        return roles[i]+' の扇が '+roles[j]+' に重なります';
    }
  }
@@ -290,11 +295,16 @@ function shareError(s,p,i,positions){
    if(!groups.length)return mine.error;
    const g=groups[0];
    const count=positions.filter((_,j)=>dist(at(j),at(g.target))<=g.radius+1e-6).length;
-   return count===4?'':'ウォタガを4人ずつで受けてください';
+   // Assign a 3/5 split to the player who joined the overloaded stack.
+   // A player outside both circles already receives their own miss above.
+   if(count===1||count>4&&!g.ids.includes(i))return 'ウォタガを4人ずつで受けてください';
+   return '';
  }
  if(!mine)return '';
  const inRange=j=>dist(at(j),at(mine.target))<=mine.radius+1e-6;
- if(!inRange(i)||i===mine.target&&mine.ids.some(j=>!inRange(j)))return mine.error;
+ // If one person leaves an otherwise intact stack, flag the straggler,
+ // not the carrier as well. A carrier isolated from the majority still fails.
+ if(!inRange(i)||i===mine.target&&mine.ids.filter(inRange).length*2<=mine.ids.length)return mine.error;
  return '';
 }
 // Preserve real bait positions across a transition. A direct jump uses the
@@ -512,7 +522,7 @@ function formationError(s,p,i,group,headTaken){
  const sameSide=p[0]*aim[0]>0,sameRow=p[1]*aim[1]>0;
  if(s.fans){
    const positions=(group||s.pos).slice();positions[i]=p;
-   const error=fanError(s,positions);
+   const error=fanError(s,positions,group?i:null);
    if(error)return error;
    if(s.fans.includes(i)){
      if([-53,53].some(y=>dist(p,[0,y])<=towerRadius))return '扇を塔の外で誘導';
@@ -522,6 +532,8 @@ function formationError(s,p,i,group,headTaken){
  }
  if(s.taker!==undefined){
    const positions=(group||s.pos).slice();positions[i]=p;
+   // Non-targets are already checked against the real circle by areaHits.
+   if(group&&i!==s.taker)return '';
    return takerError(positions,s.taker);
  }
  if(s.earlyWind===i&&!headTaken)return '竜頭の鼻先に届いていません';

@@ -223,7 +223,12 @@ function formation(s,p,i,party){
  if(s.kind==='stack'){
    const x=turn(p,-s.angle)[0];
    if(side(i)*x<=2)return 'ボス基準で左右の組が逆です';
-   if(party.some((pt,j)=>i!==j&&side(j)===side(i)&&distance(pt,p)>stackRadius))return '4人の頭割りから離れています';
+   // When one member leaves a group of three, avoid pausing the other
+   // three as well. Equal-sized split groups still fail on both sides.
+   const nearby=point=>party.filter((pt,j)=>side(j)===side(i)&&distance(pt,point)<=stackRadius).length;
+   const count=nearby(p);
+   if(count<4&&party.some((pt,j)=>side(j)===side(i)&&distance(pt,p)>stackRadius&&nearby(pt)>=count))
+     return '4人の頭割りから離れています';
    if(party.some((pt,j)=>side(j)!==side(i)&&distance(pt,p)<=stackRadius))return '反対組の頭割りに近すぎます';
  }
  if(s.kind==='tower'){
@@ -232,7 +237,7 @@ function formation(s,p,i,party){
    if(s.tank==null)return '';
    if(i===s.tank&&norm(p)<4)return '中央から離れて扇を誘導';
    const target=tether(s,party);
-   if(target!==s.line)return names[target]+' に線が付いています。'+names[s.line]+' が最'+(s.light?'遠':'近')+'へ';
+   if(target!==s.line&&(i===s.line||i===target))return names[target]+' に線が付いています。'+names[s.line]+' が最'+(s.light?'遠':'近')+'へ';
    if(i===s.tank&&party.some((pt,j)=>j!==i&&inCleave(pt,s,party)))return '片翼が仲間に重なります';
  }
  if(s.kind==='burst'){

@@ -1,11 +1,12 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
-import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=59';
+import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=60';
+import {personalMiss} from '../practice.js?v=60';
 import {Encounter} from './engine.mjs';
 import {canProtect,secondsLeft,wingTiming} from '../effects.js?v=58';
 import {guardCoversReturn,remaining,cooldown,roomAction} from '../actions.js?v=59';
 import {linkClock,displayTime} from '../net-sync.js?v=59';
-import {towerAim,towerCue} from '../p5.js?v=59';
+import {towerAim,towerCue} from '../p5.js?v=60';
 function practice(mode,options={}){
  const room=new Encounter({mode,opts:options});
  for(let i=0;i<8;i++)assert.ok(room.join(i,i));
@@ -494,3 +495,94 @@ for(const mode of ['song','crystal','all']){
  assert.equal(r.humans.get(2).casts.guard,null);
 }
 console.log('Off-center stacks, party separation, NPC pursuit, live bait snapshots and guard resets passed.');
+
+// In-progress admission transfers the actual NPC position without jumping,
+// rerolling, replaying a past incident or counting a partial clear as a full one.
+for(const mode of ['song','crystal','all','p5']){
+ const r=new Encounter({mode});
+ assert.ok(r.join('first',4));
+ cmd(r,'first','start');
+ r.lead=0;r.advance(.65);
+ r.miss(4,'previous');
+ const stamp=r.clock,round=r.round,data=r.data,spots=r.poses();
+ assert.ok(r.join('second',4));
+ assert.equal(r.players.get('second').role,0);
+ assert.ok(!r.join('second',3));
+ assert.equal(r.clock,stamp);assert.equal(r.round,round);assert.equal(r.data,data);
+ assert.deepEqual(r.poses(),spots);
+ const view=id=>r.view(id,0,r.poses(),[]);
+ assert.equal(view('second').misses,undefined);
+ assert.equal(view('second').fullAttempt,false);assert.ok(view('second').midPull);
+ assert.equal(view('first').fullAttempt,true);
+ r.miss(0,'new');
+ assert.deepEqual(view('second').misses.map(e=>e.error),['new']);
+ assert.deepEqual(view('first').misses.map(e=>e.error),['previous','new']);
+ cmd(r,'first','pause');
+ assert.ok(r.join('third',1));assert.equal(r.state,'pause');
+ assert.equal(view('third').misses,undefined);
+ cmd(r,'first','countdown',{seconds:4});
+ assert.ok(r.join('fourth',2));assert.equal(view('fourth').countdown,4);
+ assert.ok(cmd(r,'fourth','cancelCount',{pullId:r.pullId}));
+ cmd(r,'first','jump',{idx:0,repeat:true});
+ assert.equal(view('second').midPull,false);assert.equal(view('second').misses,undefined);
+ assert.ok(cmd(r,'first','start'));assert.equal(view('second').fullAttempt,true);
+}
+for(const [phase,time] of [['wave2',1.25],['return',.35],['return',1.5],['wings',2.5],['wings',8.25]]){
+ const r=new Encounter({mode:'crystal'});
+ r.join(0,0);
+ const idx=r.steps.findIndex(s=>s.id===phase);
+ cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start');
+ for(let t=0;t<time;t++)r.advance(Math.min(1,time-t));
+ const slot=r.data.c.numbers.find(i=>i!==0),pos=r.poses()[slot].slice();
+ if(phase==='wave2')r.marks.taken.add(slot);
+ const picked=r.marks.taken.has(slot);
+ if(phase!=='wings')assert.ok(picked);
+ assert.ok(r.join('guest',slot));
+ const a=r.humans.get(slot);
+ assert.deepEqual(a.p,pos);assert.equal(r.marks.taken.has(slot),picked);
+ if(phase==='return'){
+   assert.equal(a.casts.guard,time<1?null:1);
+   assert.deepEqual(a.back,r.steps.find(s=>s.id==='place').pos[slot]);
+   if(time<1){
+    r.advance(.7);
+    assert.ok(cmd(r,'guest','guard',roomAction('guard',r.step,idx,r.elapsed)));
+   }
+   while(r.step.id==='return')r.advance(.2);
+ }
+ if(phase!=='wave2'){
+  assert.deepEqual(a.flight.map(f=>f.blocked),[true,false]);
+  const before=a.p.slice();
+  r.advance(.001);
+  assert.ok(dist(before,a.p)<.5);
+ }else{
+  cmd(r,'guest','keys',{dir:[1,0],seq:1});r.advance(.1);
+  assert.ok(a.p[0]>pos[0]);
+ }
+}
+{
+ const r=practice('song');
+ const idx=r.steps.findIndex(s=>s.id==='akh1');
+ cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start');
+ for(const i of r.roster)r.humans.get(i).p=i===0?[57,0]:i===4?[-53,10]:[0,0];
+ r.elapsed=r.step.sec-.001;r.advance(.03);
+ assert.deepEqual(r.misses.map(e=>e.failedRole),[4]);
+ for(const i of r.roster){
+  assert.equal(personalMiss(r.misses[0],i),i===4);
+  assert.equal(personalMiss({brokenChains:[[1,5]]},i),i===1||i===5);
+ }
+ const clock=r.clock;
+ cmd(r,4,'stop',{seq:1});r.advance(.1);assert.ok(r.active&&r.clock>clock);
+ // The five uninvolved players and an unrelated tank never inherit
+ // another player's missed jump.
+ const t=r.steps.find(s=>s.id==='take');
+ const poses=t.pos.map(p=>p.slice());
+ const clipped=t.taker^1;
+ poses[clipped]=poses[t.taker].slice();
+ for(const i of r.roster)if(i!==clipped&&i!==t.taker)assert.equal(assess(t,poses[i],i,false,1,[],poses),'');
+ const w=r.steps.find(s=>s.id==='water');
+ const under=w.shares[0],over=w.shares[1],lone=under.ids.find(i=>i!==under.target);
+ const members=w.pos.map(p=>p.slice());
+ members[lone]=members[over.target].slice();
+ for(const i of r.roster)assert.equal(!!assess(w,members[i],i,true,1,[],members),i===lone);
+}
+console.log('Late join in all modes, reserved seats, role fallback, history cutoff, white circles, Return, mid-flight and local-only misses passed.');

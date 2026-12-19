@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
 <meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
-<link rel="stylesheet" href="./style.css?v=53">
+<link rel="stylesheet" href="./style.css?v=60">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -153,11 +153,22 @@
   <button id="reset" class="fine" aria-label="最初からやり直す" title="最初からやり直す"><i data-icon="reset"></i></button>
  </div>
 </main>
+<dialog id="missPrompt" role="alertdialog" aria-labelledby="missTitle" aria-describedby="missStage missReason missCause missNote">
+ <div class="missBanner"><h2 id="missTitle" lang="en">MISS</h2></div>
+ <p id="missStage"></p>
+ <p id="missReason"></p>
+ <p id="missCause" hidden></p>
+ <p id="missNote"></p>
+ <button type="button" id="continueMiss" class="primary" autofocus>
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 1.8 14 8 3 14.2Z" fill="currentColor"/></svg>
+  <span>続ける</span>
+ </button>
+</dialog>
 <dialog id="dialog" aria-labelledby="dialogTitle">
  <div class="dhead"><h2 id="dialogTitle"></h2><button class="plain" id="close" aria-label="閉じる"><i data-icon="close"></i></button></div>
  <div id="content"></div>
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=59"></script>
+<script type="module" src="./app.js?v=60"></script>
 </body></html>

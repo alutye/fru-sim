@@ -50,7 +50,7 @@ export function openCloud({code,endpoint=cloudEndpoint,role,mode,jobs,rate,opts,
    const now=performance.now();latest=now;
    if(m.type==='ping')return send('host',{type:'pong',stamp:m.stamp,remote:now});
    if(m.type==='pong'&&probe!==null&&m.stamp===probe){clock.record(probe,m.remote,now);probe=null;return}
-   if(m.type==='refuse')return failed(({missing:'ルームが見つかりません。招待コードを確認してください。',busy:'練習中です。ホストがリセットしたら参加できます。',exists:'別のコードでルームを作成し直してください。'})[m.reason]);
+   if(m.type==='refuse')return failed(({missing:'ルームが見つかりません。招待コードを確認してください。',full:'満員です。',busy:'時間をおいてもう一度参加してください。',exists:'別のコードでルームを作成し直してください。'})[m.reason]);
    if(m.type!=='view')return;
    const changed=connected&&owner!==m.owner;
    owner=m.owner;

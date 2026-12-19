@@ -68,7 +68,9 @@ export class PracticeRoom extends DurableObject{
     if(this.room)return this.refuse(ws,'exists');
     this.room=new Encounter(m);this.last=now;this.due=now;this.heartbeat=now+2500;
    }else if(!this.room)return this.refuse(ws,'missing');
-   if(!this.room.join(ws,m.role))return this.refuse(ws,'busy');
+   // Resolve the NPC's movement and any earlier hits before transferring it.
+   this.tick(now);
+   if(!this.room.join(ws,m.role))return this.refuse(ws,'full');
    clearTimeout(c.timeout);c.joined=true;
    this.probe(ws,c,now);this.dirty=true;this.schedule();return;
   }

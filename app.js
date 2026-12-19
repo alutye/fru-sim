@@ -1,24 +1,24 @@
-import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=50';
+import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=60';
 import {displayTime,publishAt} from './net-sync.js?v=59';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=59';
+import {installLanguage,isEnglish,localized} from './english.js?v=60';
 import {createRecords} from './records.js?v=57';
 import {showReport} from './report.js?v=57';
-import {englishHelp} from './help-en.js?v=59';
+import {englishHelp} from './help-en.js?v=60';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget,guardCoversReturn,roomAction,castInRoom} from './actions.js?v=59';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
 import {editBindings} from './key-settings.js?v=45';
 import {padReader,nextPracticeTab} from './gamepad.js?v=45';
 import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
-import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=59';
+import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=60';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
-import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,resumeLanding,akhMorn,waymarks,afterBait} from './drill.js?v=59';
+import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,resumeLanding,akhMorn,waymarks,afterBait} from './drill.js?v=60';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=58';
 import {resize,render,setJobIcons} from './draw.js?v=59';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {followStacks,createMarkers,rememberMiss,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=59';
+import {takeOverNpc,personalMiss,followStacks,createMarkers,rememberMiss,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=60';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=55';
 const $=s=>document.querySelector(s);
 const icons={
@@ -52,6 +52,7 @@ const icons={
 const svg=id=>'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[id]+'</svg>';
 const icon=id=>'<i>'+svg(id)+'</i>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=svg(el.dataset.icon));
+const missPrompt=$('#missPrompt');
 const dialog=$('#dialog'),game=$('#game'),list=$('#list'),btn=$('#go');
 const camera=createCamera();
 const fieldStatus=$('#fieldStatus');
@@ -160,7 +161,7 @@ let lead=0,repeatPattern=false;
 let pullUntil=0,pullNumber=0,pullDuration=0,pullId=0;
 let facing=null,stackParty=null,casts=freshCasts(),stageBase=0,frameStart=0;
 const skillTime=()=>stageBase+elapsed-lead;
-const usable=()=>!pullUntil&&!demo&&(state==='run'||state==='ready'&&!visitor());
+const usable=()=>!missPrompt.open&&!pullUntil&&!demo&&(state==='run'||state==='ready'&&!visitor());
 function shieldPath(path){
  // Once the first push has started, neither push can be changed.
  return path&&elapsed<wingTiming.hits[0]?wingPath(path[0].from,data.c,elapsed+skills.guard.duration):path;
@@ -201,6 +202,7 @@ function beginStats(full){
  else records.stop();
 }
 function showStreak(){
+ if(missPrompt.open)return;
  $('#raidStats').hidden=!realMode;
  if(!realMode)return;
  const stats=records.read(mode);
@@ -253,7 +255,7 @@ function resetRun(){
  damage=null;marks=null;results=[];streak=0;
 }
 function ping(hz,len=.1){
- if(!sound)return;
+ if(!sound||missPrompt.open)return;
  try{
   if(!audio)audio=new AudioContext();
   if(audio.state==='suspended')audio.resume();
@@ -264,11 +266,13 @@ function ping(hz,len=.1){
  }catch{sound=false}
 }
 function toast(str){
+ if(missPrompt.open)return;
  clearTimeout(toastId);$('#notice').textContent=str;
  if(str)toastId=setTimeout(()=>$('#notice').textContent='',1550)
 }
 let followers=[];
 function ready(at=0,run=false,keep=false){
+ closeMiss();
  followers=[];
  records.stop();fullAttempt=false;misses=[];
  if(run)beginStats(false);
@@ -309,7 +313,7 @@ function runMouse(next){
    if(mouseForward){mouseForward=false;sendKeys()}
    return;
  }
- if(dialog.open||demo||flight||awaitingParty)return;
+ if(missPrompt.open||dialog.open||demo||flight||awaitingParty)return;
  if(state==='ready'&&!visitor())action();
  if(state!=='run')return;
  dest=null;
@@ -449,6 +453,7 @@ function showWingStatus(ready,now){
  if(msg.dataset.push!==String(warning))msg.dataset.push=warning;
 }
 function clockText(){
+ if(missPrompt.open)return;
  syncBladeView();
  const now=skillTime();
  actionDisplay('sprint',$('#sprint'),now);
@@ -550,6 +555,7 @@ function jobOptions(i,selected){
    '<option value="'+code+'" '+(selected===code?'selected':'')+'>'+jobName(code)+'</option>').join('')+'</optgroup>').join('');
 }
 function members(){
+ if(missPrompt.open)return;
  const a=data.c.order.indexOf(me),partner=data.c.order[a^1];
  const mate=!realMode&&!lead&&a<4&&['clocks','aero','holy','head'].includes(s.id)?'<div class="minor">相方 '+roles[partner]+'</div>':'';
  const human=seats();
@@ -673,6 +679,7 @@ function hint(){
  return guide||state==='fail'||demo?s.guide(me,shortcut(s.p5?'lb':'guard'),protectName()):neutral();
 }
 function update(){
+ if(missPrompt.open)return;
  $('h1 span').textContent=s.p5?'P5':'P4';
  document.body.classList.toggle('final',!!s.p5);
  document.body.classList.toggle('realMode',realMode);
@@ -735,7 +742,7 @@ function update(){
  members();timeline();clockText();roomControls();
 }
 function action(counted=false){
- if(pullUntil||dialog.open||follower())return;
+ if(missPrompt.open||pullUntil||dialog.open||follower())return;
  if(net?.cloud){if(state==='run')pause();else input({type:'start'});return}
  if(state==='run'){
   if(lead||rate||flight||awaitingParty){pause();return}
@@ -761,6 +768,7 @@ function action(counted=false){
  last=performance.now();state='run';update();ping(560)
 }
 function pause(){
+ if(missPrompt.open)return;
  if(net?.cloud&&net.owner){clearInput();if(state==='run')input({type:'pause'});return}
  if(visitor()){clearInput();input({type:'stop'});return}
  if(state==='run'){
@@ -769,18 +777,64 @@ function pause(){
    update();
  }
 }
+// This dialog is deliberately independent of the settings dialog. The latter
+// pauses the host, whereas a local miss must never send a room pause or a retry.
+function closeMiss(){
+ if(missPrompt.open)missPrompt.close();
+}
+function missReason(stage,event){
+ const group=stage.shares?.find(g=>g.ids.includes(me));
+ if(group?.error===event.error){
+   if(group.target===me)return '自分の頭割り範囲に必要な人数が集まりませんでした';
+   if(stage.id==='water')return 'どちらのウォタガの範囲にも入っていません';
+   return roles[group.target]+'の頭割り範囲から外れました';
+ }
+ return ({
+  '担当の塔に入ってください':'担当の塔に入っていません',
+  'ウォタガを4人ずつで受けてください':'ウォタガの人数が4人ずつに分かれていません',
+  'リターンの設置位置を確認':'リターンの記録位置がY字の担当範囲から外れています',
+  '担当する直線の中に入ってください':'担当の直線範囲に入っていません',
+  '誘導タンクを最遠にして円範囲を離してください':'誘導タンクが最遠になっていないか、味方が円範囲に入っています'
+ })[event.error]??event.error;
+}
+function showMiss(event){
+ if(missPrompt.open||demo)return;
+ const stage=steps[event.index];
+ resetMotion();analog=[0,0];lastDir=[0,0];
+ if(visitor()&&state==='run')input({type:'stop'});
+ toast('');ping(164,.2);
+ $('#missStage').textContent=[roles[me],stageName(stage)].map(localized).join('  ·  ');
+ $('#missReason').textContent=localized(missReason(stage,event));
+ const detail=event.cause&&event.cause!==event.error?String(event.cause):'';
+ $('#missCause').hidden=!detail;
+ $('#missCause').textContent=detail?localized(detail):'';
+ $('#missNote').textContent=localized(state==='done'||event.index===steps.length-1&&event.elapsed>=stage.sec-1e-7?
+   '続けると練習結果を表示します。':net?'自分の画面だけ停止中です。続けるとルームの現在の場面に戻ります。':'一時停止中です。続けるとここから再開します。');
+ missPrompt.showModal();
+ missPrompt.scrollTop=0;
+}
+function continueMiss(){
+ if(!missPrompt.open)return;
+ closeMiss();
+ // Discard elapsed wall time in solo. Online, snapshots continued arriving
+ // and the peer host continued running the authoritative encounter.
+ last=performance.now();lastRender=0;
+ if(visitor()){
+   syncGuestTime(last);
+   visual=lastPoses;
+ }
+ update();
+ if(!dialog.open)game.focus({preventScroll:true});
+}
+$('#continueMiss').onclick=continueMiss;
+missPrompt.addEventListener('cancel',e=>e.preventDefault());
 function noteMiss(info,index=idx,part=beat,time=elapsed){
  const event=rememberMiss(misses,index,part,time,info);
  if(!event)return;
  logFailure(event,index);
  results[index]='bad';
  if(!visitor())streak=0;
- // Never interrupt input or the next cast. Prefer the local player's toast.
- const own=event.failedRole===me||event.brokenChains?.some(pair=>pair.includes(me));
- if(!own&&misses.some(e=>e.index===index&&e.beat===part&&e.failedRole===me))return;
- const role=roles[event.failedRole];
- toast((role?role+'　':'')+event.error);
- ping(164,.2);
+ if(personalMiss(event,me))showMiss(event);
 }
 function chainMarks(){
  return chainPhase(s,elapsed)?misses.find(e=>e.brokenChains)?.brokenChains:undefined;
@@ -897,6 +951,10 @@ function controller(now){
    try{pads=navigator.getGamepads()}catch{controllerBlocked=true}
  }
  const pad=readPad(pads,now,active,bindings.pad,!!s.lb);
+ if(missPrompt.open){
+   if(pad.go)continueMiss();
+   return;
+ }
  const status=controllerBlocked?'パッド入力を利用できません':pad.connected?padHint:pad.unsupported?'パッドが標準配列に未対応です':'';
  if(status!==padStatus){
    padStatus=status;
@@ -1045,12 +1103,12 @@ function frame(now){
    }else paintPull(now);
  }
  if(net&&now>=nextLinkPaint){nextLinkPaint=now+500;paintLinks()}
- if(visitor()){drawGuest(now);requestAnimationFrame(frame);return}
+ if(visitor()){if(!missPrompt.open)drawGuest(now);requestAnimationFrame(frame);return}
  // Spend the whole foreground frame budget. Split at each hit so neither a
  // slow frame nor a speed change grants extra time before the snapshot.
  let budget=Math.min(1,Math.max(0,(now-last)/1000))*(rate||1);
  last=now;
- while(state==='run'&&!dialog.open&&budget>1e-9){
+ while(state==='run'&&!dialog.open&&(net||!missPrompt.open)&&budget>1e-9){
    const toSample=bladeSample(s)-elapsed;
    const deadline=lead||(rate&&Number.isFinite(toSample)&&toSample>1e-8?toSample:0)||((rate||flight)&&!awaitingParty?hitAt()-elapsed:Infinity);
    // Switching from manual while parked on a hit resolves that beat once.
@@ -1059,10 +1117,12 @@ function frame(now){
    advanceSegment(dt);
    budget-=dt;
  }
+ if(!net&&missPrompt.open){requestAnimationFrame(frame);return}
  if(state==='run'||camera.dragging||now-lastRender>30){
   const q=elapsed/s.sec;
   const poses=botStart.map((p,i)=>botPose(p,i,q));
   lastPoses=poses;streamView(now,poses);
+  if(missPrompt.open){requestAnimationFrame(frame);return}
   const target=state!=='done'&&!flight;
   const show=target&&(guide||demo);
   const inside=positionOK(poses);
@@ -1072,7 +1132,7 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 function moveTo(e){
- if(pullUntil)return;
+ if(missPrompt.open||pullUntil)return;
  if(flight&&state==='ready'&&!dialog.open){action();return}
  if(demo||flight||awaitingParty||dialog.open||state==='pause'||state==='done'||state==='fail')return;
  const p=camera.world(e);if(!p||Math.hypot(...p)>108)return;
@@ -1083,6 +1143,15 @@ function moveTo(e){
 }
 camera.controls(moveTo,runMouse);
 document.addEventListener('keydown',e=>{
+ if(missPrompt.open){
+   if(e.code==='Tab')return;
+   if(!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&
+      (['Enter','NumpadEnter','Space'].includes(e.code)||p4Keys.get(keyCode(e))==='go')){
+     e.preventDefault();
+     if(!e.repeat)continueMiss();
+   }
+   return;
+ }
  if(dialog.open||e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.target.isContentEditable||e.target.closest('input,textarea,select'))return;
  const code=keyCode(e);
@@ -1292,12 +1361,12 @@ $('#help').onclick=()=>{
  <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/8564933/blog/5520620/" target="_blank" rel="noopener noreferrer">避け方の比較</a>　<a href="https://kanatan.info/archives/38622654.html" target="_blank" rel="noopener noreferrer">イディル式</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/36478083/blog/5524151/" target="_blank" rel="noopener noreferrer">視点固定式</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/15884688/blog/5564919/" target="_blank" rel="noopener noreferrer">片翼の塔内移動</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a>　<a href="https://github.com/awgil/ffxiv_bossmod/blob/1391bc42/BossMod/Modules/Dawntrail/Ultimate/FRU/FRUStates.cs#L2797" target="_blank" rel="noopener noreferrer">詠唱と着弾間隔</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストは開始ボタンの上で1〜60秒を指定し、「カウント開始」を押せます。全員の盤面に実時間で残り秒数が表示され、ゼロで開始・再開・再挑戦します。参加者は誰でも「カウント中止」ボタンか一時停止のキー・ボタンで取り消せます。秒数の変更とカウント開始はホストが行います。通常の準備時間はカウントに置き換わります。P5の詠唱時間は変わりません。</p>
- <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
- <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。誰かがミスしても全員で最後まで続けられます。手動判定とお手本はソロ専用です。</p>
+ <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。練習中も、空いているロールのNPCの位置と担当を引き継いで参加できます。</p>
+ <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスした本人の画面だけが止まります。「続ける」でルームの現在の場面に復帰できます。手動判定とお手本はソロ専用です。</p>
  ${cloudEndpoint?'<p>「Cloudflare」ではサーバーが進行と判定を担当します。Ping はサーバーとの往復時間です。進行役が退出すると、次に参加した人に操作権が移ります。</p>':''}
  <p>「自動」では別の端末と直接通信を試し、つながらない場合は中継を使います。ルームの数値は各参加者とホスト間の往復時間（Ping）です。自分の移動は入力直後から表示し、判定はホストが行います。直接通信が不安定な場合は全員「中継のみ」で作り直してください。ホストがタブを閉じると終了します。</p>
  <h3>ダメ低と被弾記録</h3>
- <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚受けた場合やダメ低中の再被弾、塔や竜頭の担当ミスは、タイムラインに赤で記録します。練習は止まりません。「ミス記録」から今回の練習での原因と位置を見返せます。</p>
+ <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚受けた場合やダメ低中の再被弾、塔や竜頭の担当ミスは、タイムラインに赤で記録します。「MISS」に理由が出たら「続ける」を押してください。ソロは停止したところから再開します。「ミス記録」から今回の練習での原因と位置を見返せます。</p>
  <p>「被弾記録」で場所と原因を確認できます。リセットや被弾した場面への巻き戻しでダメ低は解除され、記録はこのブラウザに直近20件まで残ります。保存できない環境ではページを閉じるまで残ります。</p>
  <h3>光と闇の竜詩</h3>
  <p>光の波動は中央に近い4人を狙います。ガイド中の破線は目標位置での扇です。判定直前には実際の立ち位置に向かって開きます。扇を塔や北の欠片に向けず、ほかの扇と重ならないようにします。</p>
@@ -1476,12 +1545,15 @@ function roomMessage(key,m){
  }
  if(m.type==='join'&&!actor){
    const role=chooseSeat(seats(),m.role);
-   if(role<0||state!=='ready'||pullUntil){
-     net.send(key,{type:'refuse',reason:role<0?'満員です。':'練習中です。ホストがリセットしたら参加できます。'});
-     return;
+   if(role<0){
+     net.send(key,{type:'refuse',reason:'満員です。'});return;
    }
-   guests.set(key,newActor(role,botStart[role]));
-   toast(roles[role]+' が参加しました');refreshRoom();lastSend=0;streamView(performance.now(),lastPoses);
+   const point=botPose(botStart[role],role,elapsed/s.sec);
+   const joined=newActor(role,point);
+   if(state!=='ready')takeOverNpc(joined,point,steps,idx,stageBase,elapsed,data.c,marks,misses.length);
+   guests.set(key,joined);
+   toast(roles[role]+' が参加しました');refreshRoom();lastSend=0;
+   streamView(performance.now(),botStart.map((p,i)=>botPose(p,i,elapsed/s.sec)));
    return;
  }
  if(!actor)return;
@@ -1529,10 +1601,12 @@ function streamView(now,poses){
  lastSend=due;
  const stamp=performance.now();
  const countdown=pullUntil?Math.max(.001,(pullUntil-stamp)/1000):0;
+ const recent=e=>e.index>=idx-1||e.brokenChains&&s.chainAt!=null;
  const shared={type:'view',at:stamp,countdown,pullId,links:linkList(),round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,drops:s.drops,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
-   taken:[...marks.taken],heads:s.intercept?[...marks.heads]:undefined,roster:seats(),failure,misses:misses.filter(e=>e.index>=idx-1||e.brokenChains&&s.chainAt!=null),repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
+   taken:[...marks.taken],heads:s.intercept?[...marks.heads]:undefined,roster:seats(),failure,misses:misses.filter(recent),repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  const personal=new Map();
- for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
+ for(const [key,a] of guests)personal.set(key,{me:a.role,
+     ...(a.midPull?{midPull:true,fullAttempt:false,misses:misses.slice(a.since).filter(recent)}:{}),guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
      flight:a.flight,dest:a.dest,ack:a.ack,dir:a.dir});
  net.sendViews({...shared,data},personal);
 }
@@ -1550,6 +1624,7 @@ function applyView(m){
    let next;
    try{next=build(m.mode,m.data,bladeMethod)}catch{return}
    if(!next[m.idx])return;
+   closeMiss();
    mode=m.mode;data=m.data;steps=next;round=m.round;misses=[];
    if(net.cloud&&m.state==='ready')practiceStart=m.idx;
  }
@@ -1559,6 +1634,7 @@ function applyView(m){
  const prior=state;
  const counting=Number.isFinite(m.countdown)&&m.countdown>0&&m.countdown<=60&&m.state!=='run';
  if(counting){
+   closeMiss();
    // Only the host/Worker starts the round. Clients estimate the displayed
    // digit from the snapshot age, never starting early on a delayed link.
    const id=Number.isSafeInteger(m.pullId)?m.pullId:0;
@@ -1596,17 +1672,22 @@ function applyView(m){
  marks.taken=new Set(m.taken);marks.heads=new Set(m.heads);
  if(fresh||state==='ready')records.stop();
  if(state==='run'&&(fresh||prior==='ready'||prior==='fail'||prior==='done'))beginStats(!!m.fullAttempt&&idx===0);
+ if(fresh&&m.midPull&&state==='pause')beginStats(false);
  if(damage&&(fresh||!oldDamage||oldDamage.index!==damage.index))addHit(damage);
  if(Array.isArray(m.misses))for(const e of m.misses){
    if(e&&Number.isInteger(e.index)&&steps[e.index]&&typeof e.error==='string')noteMiss(e,e.index,e.beat,e.elapsed);
  }
  if(state==='fail'&&prior!=='fail')logFailure(failure);
- if(state==='done'&&prior!=='done')records.complete();
+ if(state==='done'&&prior!=='done'){
+   records.complete();
+   if(missPrompt.open)$('#missNote').textContent=localized('続けると練習結果を表示します。');
+ }
  if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
  if(state!=='run'||flight||fresh)clearInput();
  syncGuestTime(arrival);
  refreshGuest(change);
- if(promoted&&roomOpen&&dialog.open&&$('#roomSeats'))openLobby();
+ if(fresh&&m.midPull)toast(roles[me]+(isEnglish()?' · Joined in progress':' で途中参加しました'));
+ if(promoted&&roomOpen&&dialog.open&&$('#roomSeats')&&!missPrompt.open)openLobby();
 }
 function syncGuestTime(now){
  if(!remoteFrame)return;
@@ -1649,6 +1730,7 @@ function dropped(key){
  if(visitor()){leaveRoom(net.cloud?'Cloudflare との接続が終了しました。':'ホストとの接続が終了しました');return}
  const a=guests.get(key);if(!a)return;
  if(walk)walk.poses[a.role]=a.p;
+ if(followers[a.role])followers[a.role]=a.p.slice();
  guests.delete(key);toast(roles[a.role]+' はNPCに交代しました');refreshRoom();
 }
 function chooseRole(i){
@@ -1777,6 +1859,7 @@ function roomControls(){
  paintLinks();
 }
 function leaveRoom(msg){
+ closeMiss();
  pullUntil=0;clearPendingJob();
  const wasHost=net?.host;setJobs(localJobs);
  prediction.reset();remoteFrame=null;displayed=null;remoteLinks=[];
@@ -1789,9 +1872,12 @@ function openLobby(){
  roomOpen=true;
  if(!net){
    modal('パーティ練習',
-     '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><div class="transport"><label for="roomTransport">接続方法</label><div class="select"><select id="roomTransport"><option value="auto">自動</option><option value="relay">中継のみ</option><option value="rtc">直接通信のみ</option></select></div></div><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">自動では同じブラウザー内、直接通信（PeerJS Cloud）、暗号化中継（itty.ws）の順に試します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
+     '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><div class="transport"><label for="roomTransport">接続方法</label><div class="select"><select id="roomTransport"><option value="auto">自動</option><option value="relay">中継のみ</option><option value="rtc">直接通信のみ</option></select></div></div><div class="transport"><label for="joinRole">希望ロール</label><div class="select"><select id="joinRole"></select></div></div><p class="smallNote">途中参加できます。希望ロールが埋まっている場合は、空いているロールに入ります。</p><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">自動では同じブラウザー内、直接通信（PeerJS Cloud）、暗号化中継（itty.ws）の順に試します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
      '<button class="primary" id="makeRoom">ルームを作成</button>');
    const field=$('#joinCode');
+   const select=$('#joinRole');
+   for(const [i,role] of roles.entries())select.add(new Option(role,String(i)));
+   select.value=String(me);
    if(cloudEndpoint){
     const sel=$('#roomTransport');
     sel.add(new Option('Cloudflare','cloud'),0);
@@ -1809,7 +1895,7 @@ function openLobby(){
    $('#join').onclick=()=>{
      const code=roomCode(field.value);
      if(!isInvite(code)){$('#joinError').textContent=cloudEndpoint?'ルームが見つかりません。招待コードを確認してください。':'10文字の招待コードを確認してください。';return}
-     startRoom(code);
+     startRoom(code,$('#roomTransport').value,Number(select.value));
    };
    field.onkeydown=e=>{if(e.key==='Enter')$('#join').click()};
    return;
@@ -1834,13 +1920,13 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=57':'?v=57')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=60':'?v=60')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };
  roomControls();
 }
-function startRoom(code,transport=$('#roomTransport')?.value||'auto'){
+function startRoom(code,transport=$('#roomTransport')?.value||'auto',wanted=me){
  dialog.close();demo=false;
  rate=rate||1;$('#speed').value=String(rate);
  newSet('',false);
@@ -1848,7 +1934,7 @@ function startRoom(code,transport=$('#roomTransport')?.value||'auto'){
  const cloud=cloudEndpoint&&(code?cloudCode(code):transport==='cloud');
  if(!cloud&&transport==='cloud')transport='auto';
  const connect=cloud?openCloud:connectRoom;
- net=connect({code,transport,role:me,mode,jobs,rate,opts,method:bladeMethod,receive:roomMessage,drop:dropped,status:(note,failed)=>{
+ net=connect({code,transport,role:wanted,mode,jobs,rate,opts,method:bladeMethod,receive:roomMessage,drop:dropped,status:(note,failed)=>{
     if(note!==networkNote&&visitor()&&viewKey){
       if(note.includes('再接続中')){clearInput();prediction.reset();lastDir=[0,0];analog=[0,0]}
       if(!dialog.open)toast(note);

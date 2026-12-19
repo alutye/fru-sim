@@ -1,4 +1,4 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach,windRunPose} from './drill.js?v=59';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach,windRunPose} from './drill.js?v=60';
 import {blocksFirstWing} from './effects.js?v=58';
 
 import {approach,moveSpeed} from './walk.js?v=55';
@@ -61,6 +61,34 @@ export function createMarkers(c,me){
 }
 export const marking=id=>['clocks','aero','holy','head','wave1','cross1','wave2','place','take2','return'].includes(id);
 export const orbVisible=(id,n)=>['holy','head'].includes(id)?n===0||n===3:['wave1','cross1','wave2','place','take2','return'].includes(id);
+
+// A late arrival takes the NPC's seat, never its checkpoint starting point.
+// The NPC uses immunity at the 2s cue and takes the second push normally.
+export function takeOverNpc(actor,position,steps,index,stageBase,elapsed,c,marks,since){
+ const s=steps[index],role=actor.role;
+ actor.p=position.slice();
+ actor.since=since;
+ actor.midPull=true;
+ if(s.returnIn)actor.back=steps.find(x=>x.id==='place').pos[role].slice();
+ if(s.skill&&elapsed>=s.returnIn-2)actor.casts.guard=stageBase+s.returnIn-2;
+ if(s.back){
+   actor.back=s.back[role].slice();
+   actor.flight=wingPath(actor.back,c,wingTiming.hits[0]);
+   actor.casts.guard=stageBase-2;
+ }
+ if(s.id==='akh2'||s.id==='afah2'){
+   const before=steps[index-1];
+   actor.casts.guard=stageBase-wingTiming.end-2-(s.id==='afah2'?before.sec:0);
+ }
+ actor.guard=actor.casts.guard!=null&&actor.casts.guard+wingTiming.immunity>stageBase+elapsed;
+ if(s.intercept?.includes(role))marks.takeHead(s,role,actor.p,actor.p,elapsed,elapsed);
+ marks.collect(s.id,role,actor.p);
+ return actor;
+}
+export function personalMiss(event,me){
+ if(event.brokenChains)return event.brokenChains.some(pair=>pair.includes(me));
+ return event.failedRole===me;
+}
 
 // Keep the first observation of a continuous failure. A tether is checked
 // over several checkpoints, and a fall is visible across multiple frames.
