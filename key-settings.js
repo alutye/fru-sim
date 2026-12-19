@@ -1,15 +1,12 @@
-import {defaultBar,assignSlot,saveBar,slots,setNames,barActions,intervals} from './xhb.js?v=37';
-import {allowedPadButton,actions,defaults,groups,keyCode,keyName,padNames,propose,saveBindings} from './bindings.js?v=37';
+import {allowedPadButton,actions,defaults,groups,keyCode,keyName,padNames,propose,saveBindings} from './bindings.js?v=38';
 
-export function editBindings(dialog,modal,current,profile,apply){
+export function editBindings(dialog,modal,current,apply){
  const draft=structuredClone(current);
- let bar=structuredClone(profile),page='L';
  let device='keyboard',capture=null,proposal=null;
  modal('キーコンフィグ',`
    <div id="inputTabs" role="group" aria-label="入力機器">
     <button data-device="keyboard" aria-pressed="true">キーボード</button>
     <button data-device="pad" aria-pressed="false">ゲームパッド</button>
-    <button data-device="xhb" aria-pressed="false">XHB</button>
    </div>
    <div id="bindingNotice"><span role="status"></span>
     <button id="swapBinding" class="fine" hidden>入れ替える</button>
@@ -26,8 +23,7 @@ export function editBindings(dialog,modal,current,profile,apply){
  const label=code=>keyboard()?keyName(code):padNames[code];
  function info(text,kind=''){
    notice.dataset.kind=kind;
-   if(device==='xhb'&&!text)text='盤面右下の「XHB」で有効になります。同じセット内で使用中の操作を選ぶと、位置が入れ替わります。';
-   $('#bindingNotice span').textContent=text||(keyboard()?'キー欄を選んで、割り当てたいキーを押してください。':'ボタンを選択してください。左スティックで移動、右スティックで回転・ズーム。XHB使用中はL2・R2がセット切替専用です。');
+   $('#bindingNotice span').textContent=text||(keyboard()?'キー欄を選んで、割り当てたいキーを押してください。':'左スティックで移動、右スティックで視点操作。L2の組み合わせは、L2を押しながらボタンを押します。');
    swap.hidden=!proposal;
    remove.hidden=!(capture&&capture.slot===1&&draft.keyboard[capture.id][1]&&!proposal);
    cancel.hidden=!capture&&!proposal;
@@ -41,19 +37,8 @@ export function editBindings(dialog,modal,current,profile,apply){
    const options=padNames.map((button,n)=>!allowedPadButton(id,n)?'':`<option value="${n}" ${code===n?'selected':''}>${button}</option>`).join('');
    return `<div class="select"><select ${data} aria-label="${name}">${options}</select></div>`;
  }
- function crossFields(){
-   const row=(label,name,options,value)=>`<div class="bindRow"><span>${label}</span>
-    <div class="select"><select aria-label="${label}" data-cross="${name}">${Object.entries(options).map(([id,title])=>
-      `<option value="${id}" ${String(value)===id?'selected':''}>${title}</option>`).join('')}</select></div></div>`;
-   const title=text=>`<div class="bindGroup"><h3>${text}</h3></div>`;
-   const times=Object.fromEntries(intervals.map(ms=>[ms,ms+' ms']));
-   list.innerHTML=row('操作セット','page',setNames,page)+row('2回押しの間隔','interval',times,bar.interval)+
-     slots.map((label,i)=>(i%4?'':title(i?'アクションボタン':'十字キー'))+row(label,i,barActions,bar[page][i])).join('');
- }
  function render(){
    list.dataset.device=device;
-   $('.bindingNote').hidden=device==='xhb';
-   if(device==='xhb'){crossFields();return}
    list.innerHTML=groups.map(([name,ids])=>{
      const rows=ids.filter(id=>draft[device][id]);
      if(!rows.length)return '';
@@ -82,7 +67,7 @@ export function editBindings(dialog,modal,current,profile,apply){
    const other=conflicts.map(actionLabel).join('・');
    proposal=null;
    if(!next){
-     const msg=other?label(code)+' は「'+other+'」で使用中です。別のキーを選んでください。':'この操作には割り当てられません。';
+     const msg=other?label(code)+' は「'+other+'」で使用中です。別のキーを選んでください。':!keyboard()&&(code===6||code>=12)?'L2の単押しとL2の組み合わせは同時に設定できません。':'この操作には割り当てられません。';
      info(msg,'error');return;
    }
    if(other){
@@ -99,7 +84,6 @@ export function editBindings(dialog,modal,current,profile,apply){
    const next=e.target.dataset.device;
    if(!next||next===device)return;
    device=next;
-   $('#defaultBindings').textContent=device==='xhb'?'この配置を戻す':'初期設定に戻す';
    for(const tab of $('#inputTabs').children)tab.setAttribute('aria-pressed',tab.dataset.device===device);
    finish('',false);list.scrollTop=0;
  };
@@ -113,18 +97,7 @@ export function editBindings(dialog,modal,current,profile,apply){
    info('「'+actionLabel(id)+'」のキーを押してください。Escで取消','capture');
  };
  list.onchange=e=>{
-   const el=e.target,{id,slot,cross}=el.dataset,code=Number(el.value);
-   if(device==='xhb'){
-     if(cross==='page'){page=el.value;crossFields();info()}
-     else if(cross==='interval'){bar.interval=code;return}
-     else{
-       const from=assignSlot(bar[page],Number(cross),el.value);
-       if(from>=0)list.querySelector('[data-cross="'+from+'"]').value=bar[page][from];
-       info(from>=0?slots[from]+' と '+slots[cross]+' を入れ替えました。保存すると反映されます。':'');
-     }
-     list.querySelector('[data-cross="'+cross+'"]').focus({preventScroll:true});
-     return;
-   }
+   const el=e.target,{id,slot}=el.dataset,code=Number(el.value);
    el.value=draft.pad[id][slot];
    choose(id,Number(slot),code);
  };
@@ -155,18 +128,13 @@ export function editBindings(dialog,modal,current,profile,apply){
    finish('割り当てを変更しました。保存すると反映されます。');
  };
  $('#defaultBindings').onclick=()=>{
-   if(device==='xhb'){
-     bar[page]=[...defaultBar[page]];
-     finish(setNames[page]+' の配置を初期設定に戻しました。保存すると反映されます。',false);
-     return;
-   }
    draft[device]=structuredClone(defaults[device]);
    finish((keyboard()?'キーボード':'ゲームパッド')+'を初期設定に戻しました。保存すると反映されます。',false);
  };
  save.onclick=()=>{
    if(capture||proposal)return;
-   const keysSaved=saveBindings(draft),barSaved=saveBar(bar);
-   dialog.close();apply(draft,keysSaved&&barSaved,bar);
+   const stored=saveBindings(draft);
+   dialog.close();apply(draft,stored);
  };
  render();info();
 }

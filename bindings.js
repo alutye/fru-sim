@@ -13,14 +13,21 @@ export const groups=[
  ['カメラ',['turnLeft','turnRight','reset','focus','zoomFar','zoomNear']]
 ];
 export const vectors=new Map([['up',[0,-1]],['down',[0,1]],['left',[-1,0]],['right',[1,0]]]);
-export const padNames=['× / A','○ / B','□ / X','△ / Y','L1 / LB','R1 / RB','L2 / LT','R2 / RT','SHARE / View','OPTIONS / Menu','L3 / LS','R3 / RS'];
+export const padNames=['× / A','○ / B','□ / X','△ / Y','L1 / LB','R1 / RB','L2 / LT','R2 / RT','SHARE / View','OPTIONS / Menu','L3 / LS','R3 / RS',
+ 'L2+× / LT+A','L2+○ / LT+B','L2+□ / LT+X','L2+△ / LT+Y'];
+// The last four entries are logical bindings. They are never D-pad indices.
+export const chordBase=12;
+export const isChord=code=>Number.isInteger(code)&&code>=chordBase&&code<padNames.length;
+export function shortPadName(code){
+ return padNames[code].split(' / ')[isChord(code)?0:1];
+}
 export const defaults={
  keyboard:{
    up:['KeyW','ArrowUp'],left:['KeyA','ArrowLeft'],down:['KeyS','ArrowDown'],right:['KeyD','ArrowRight'],
    guard:['KeyF'],lb:['KeyF'],sprint:['Shift'],go:['Space'],pause:['Escape'],restart:['KeyR'],
    turnLeft:['KeyQ'],turnRight:['KeyE'],reset:['KeyC'],zoomFar:['Minus','NumpadSubtract'],zoomNear:['Equal','NumpadAdd']
  },
- pad:{go:[0,9],pause:[1],retry:[2],phase:[3],guard:[6],lb:[6],sprint:[7],zoomFar:[4],zoomNear:[5],focus:[10],reset:[11]}
+ pad:{go:[0,9],pause:[1],retry:[2],phase:[3],guard:[chordBase+2],lb:[chordBase+3],sprint:[chordBase+1],zoomFar:[4],zoomNear:[5],focus:[10],reset:[11]}
 };
 const symbols={
  ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Space:'Space',Escape:'Esc',Shift:'Shift',
@@ -44,7 +51,7 @@ function shared(a,b){
 }
 export function allowedPadButton(id,code){
  return Number.isInteger(code)&&code>=0&&code<padNames.length&&
-   (code>=4||!['reset','focus','zoomFar','zoomNear'].includes(id));
+   ((code>=4&&code<chordBase)||!['reset','focus','zoomFar','zoomNear'].includes(id));
 }
 function valid(profile,device){
  const schema=defaults[device];
@@ -62,12 +69,17 @@ function valid(profile,device){
      owners.set(code,id);
    }
  }
- return true;
+ // L2 can be bound directly in profiles that don't use L2 combinations.
+ return device!=='pad'||!owners.has(6)||![...owners.keys()].some(isChord);
 }
 const storageKey='fru.keybinds.v1';
 export function loadBindings(){
  let saved;
  try{saved=JSON.parse(localStorage.getItem(storageKey))}catch{}
+ // Upgrade only the previous default skill layout, preserving personal assignments.
+ if(saved?.format!==2&&saved?.pad?.guard?.[0]===6&&saved.pad.lb?.[0]===6&&saved.pad.sprint?.[0]===7){
+   for(const id of ['guard','sprint','lb'])saved.pad[id]=[...defaults.pad[id]];
+ }
  // Older profiles bound X and Y to skills. Reserve ABXY for practice
  // controls on migration and keep non-conflicting custom shoulder mappings.
  if(saved?.pad&&typeof saved.pad==='object'&&!Object.hasOwn(saved.pad,'phase')){
@@ -84,7 +96,7 @@ export function loadBindings(){
    structuredClone(valid(saved?.[device],device)?saved[device]:defaults[device])]));
 }
 export function saveBindings(value){
- try{localStorage.setItem(storageKey,JSON.stringify(value));return true}catch{return false}
+ try{localStorage.setItem(storageKey,JSON.stringify({...value,format:2}));return true}catch{return false}
 }
 // Build a proposal without touching the current draft. Swaps require confirmation.
 export function propose(profile,device,id,slot,code){

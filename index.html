@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
 <meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
-<link rel="stylesheet" href="./style.css?v=37">
+<link rel="stylesheet" href="./style.css?v=38">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -67,22 +67,18 @@
     <div id="fieldStatus" aria-hidden="true"></div>
    </div>
    <div id="barDock">
-    <button type="button" id="barMode" aria-label="クロスホットバー" aria-pressed="false" title="クロスホットバーに切り替え">XHB</button>
     <div id="hotbar" role="group" aria-label="アクション">
-     <button type="button" class="crossOnly trigger" id="triggerL" aria-label="L2 切り替え" title="L2 ／ 2回押しでダブルクロスホットバー">L2</button>
-     <button type="button" class="crossOnly trigger" id="triggerR" aria-label="R2 切り替え" title="R2 ／ 2回押しでダブルクロスホットバー">R2</button>
-     <span id="setLabel" class="crossOnly" role="status"></span>
-    <button id="sprint" data-face="△" type="button" disabled aria-label="スプリント">
+    <button id="sprint" type="button" disabled aria-label="スプリント">
      <img src="./status/sprint.png" width="44" height="44" alt="" draggable="false">
-     <kbd></kbd><span id="sprintLabel" class="cooldown"></span><span class="activeTime"></span>
+     <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span id="sprintLabel" class="cooldown"></span><span class="activeTime"></span>
     </button>
-    <button id="protect" data-face="□" type="button" disabled aria-label="アームズレングス">
+    <button id="protect" type="button" disabled aria-label="アームズレングス">
      <img id="protectIcon" src="./status/arms-length.png" width="44" height="44" alt="" draggable="false">
-     <kbd></kbd><span id="protectLabel" class="cooldown"></span><span class="activeTime"></span>
+     <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span id="protectLabel" class="cooldown"></span><span class="activeTime"></span>
     </button>
-    <button id="useLB" data-face="○" type="button" disabled aria-label="リミットブレイク LB3">
+    <button id="useLB" type="button" disabled aria-label="リミットブレイク LB3">
      <img src="./status/limit-break.png" width="44" height="44" alt="" draggable="false">
-     <kbd></kbd><span class="lbText">LB</span>
+     <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span class="lbText">LB</span>
     </button>
     </div>
    </div>
@@ -99,12 +95,17 @@
    </div>
    <div id="float" hidden></div>
   </div>
-  <div class="hints">
-   <span class="kbMove"><span class="keys"></span>移動</span>
-   <span id="padStatus" hidden></span>
-   <span class="rotateInfo"><i data-icon="mouse"></i>左で視点・右で向きも回転</span>
-   <span class="rotateInfo zoomInfo">左右同時押しで前進</span>
-   <span><kbd id="goKey"></kbd><span id="spaceLabel">開始 / 停止</span></span>
+  <div class="keyGuide">
+   <table aria-label="操作ガイド">
+    <thead><tr><th scope="col">操作</th><th scope="col">移動</th><th scope="col">視点</th>
+     <th scope="col" id="startLabel">開始</th><th scope="col">停止</th><th scope="col">やり直し</th><th scope="col">P4 / P5</th>
+     <th scope="col">スプリント</th><th scope="col" id="guardLabel">アムレン</th><th scope="col">LB</th>
+    </tr></thead>
+    <tbody>
+     <tr id="keyboardGuide"><th scope="row" aria-label="キーボード"><i data-icon="keyboard"></i><span>キーボード</span></th></tr>
+     <tr id="padGuide"><th scope="row" aria-label="コントローラー"><i data-icon="gamepad"></i><span>パッド</span></th></tr>
+    </tbody>
+   </table>
   </div>
  </section>
  <section class="card now">
@@ -129,5 +130,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=37"></script>
+<script type="module" src="./app.js?v=38"></script>
 </body></html>
