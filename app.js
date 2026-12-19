@@ -4,7 +4,7 @@ import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from 
 import {installLanguage,isEnglish,localized} from './english.js?v=53';
 import {createRecords} from './records.js?v=46';
 import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=53';
+import {englishHelp} from './help-en.js?v=54';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -14,9 +14,9 @@ import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=47';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
-import {chainHold,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=52';
+import {chainPose,chainHold,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=54';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=52';
+import {resize,render,setJobIcons} from './draw.js?v=54';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
 import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=47';
 import {isWalkStep,createWalk,approach,chainWalk} from './walk.js?v=52';
@@ -919,6 +919,7 @@ function movement(dt){
  }
 }
 function tween(start,end,t,i){
+ if(s.id==='chain')return chainPose(start,end,t*s.sec);
  if(s.chainWait?.[i])return chainWalk(s,t*s.sec,i,start,end);
  if(s.kind==='tower')return towerActor(s,steps[idx+1],beat,t*s.sec,i,start,approach);
  if(s.lines){
@@ -926,8 +927,7 @@ function tween(start,end,t,i){
    const budget=Math.max(0,t*s.sec-guideSince-.07);
    return approach(start,end,bladeSpeed*budget);
  }
- let f=Math.min(1,Math.max(0,(t-.105-(i%3)*.018)/.59));
- if(s.id==='chain')f=Math.min(1,Math.max(0,(t-.23)/.49));
+ const f=Math.min(1,Math.max(0,(t-.105-(i%3)*.018)/.59));
  return mix(start,end,f*f*(3-2*f))
 }
 function botPose(p,i,q){
@@ -1253,7 +1253,7 @@ $('#help').onclick=()=>{
  <p><strong>DPSの左右の決め方</strong>　線あり2人と線なし2人に分け、それぞれ番号の小さい方を西、大きい方を東とします。例えばD1・D2に線が付いたら、線ありは西がD1、東がD2。扇を誘導する線なしは西がD3、東がD4です。D3・D4に線が付いたときも、D2が東、D3が西の担当になります。</p>
  <p><strong>鎖の距離</strong>　線が付いてから7秒後に判定が始まり、14秒間続きます。線でつながった相手2人との距離をそれぞれ8〜26mに保ちます。8m未満または26m超で鎖が切れ、全員失敗になります。距離は攻略資料をもとにした目安です。移動ガイド中は10m以下または24m以上で線がオレンジに変わります。</p>
  <p><strong>塔の決め方</strong>　金の線をリボン型にします。リボンならそのまま、四角なら線付きタンクと東の線付きDPS、砂時計なら線付きタンクと西の線付きDPSが入れ替わります。移動ガイドはこの調整とウォタガの交代を反映した最終位置です。途中でD2とD3が互いの初期位置を踏む必要はありません。</p>
- <p>${statusImages(['water'])} はウォタガ。盤面では対象者2人に向かって、4方向から金色の矢印が集まります。ウィングでは片翼が光った側を避け、反対側で頭割りします。塔の着弾前に南北のウォタガを確認します。2人とも北か南なら、線なしの水持ちが同じ列の扇担当と南北を交代します。宵闇の舞踏技はボスから最も遠い人、続いて最も近い人が対象です。この練習では誘導タンクが東か西の外周で無敵を使って2回受ける配置を取ります。誘導役以外の線付きは南北の間隔を保ち、鎖が消えてから中央へ。最後は誘導役以外の7人が中央で待機します。</p>
+ <p>${statusImages(['water'])} はウォタガ。盤面では対象者2人に向かって、4方向から金色の矢印が集まります。ウィングでは片翼が光った側を避け、反対側で頭割りします。塔の着弾前に南北のウォタガを確認します。2人とも北か南なら、線なしの水持ちが同じ列の扇担当と南北を交代します。宵闇の舞踏技はボスから最も遠い人、続いて最も近い人が対象です。この練習では誘導タンクが東か西の外周で無敵を使って2回受ける配置を取ります。鎖はウォタガ着弾の約2秒後に消えます。誘導役以外の線付きはそれまで南北の間隔を保ち、鎖が消えたら中央へ。最後は誘導役以外の7人が中央で待機します。</p>
  <p><strong>アク・モーン</strong>　1回目は宵闇を誘導した側のB（東）かD（西）のマーカー上でMTが単独受けし、残り7人は中央で頭割りします。2回目はSTがノックバック後の着地点に近いマーカーと中央の中間で単独受けし、残り7人は反対側のマーカーと中央の中間で頭割りします。続くモーン・アファーでは中央に8人で集合します。</p>
  <h3>時間結晶</h3>
  <p>初期配置では、パーティ欄の左から魔法、赤爪または青牙、リターンが並び、3人にはクワイタスも付きます。移動ガイドをオフにすると、担当名を隠してアイコンで判断できます。盤面の攻撃番号は白円の担当を示します。</p>
@@ -1782,7 +1782,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=53':'?v=53')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=54':'?v=54')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

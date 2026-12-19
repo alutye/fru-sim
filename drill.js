@@ -38,6 +38,14 @@ export const spreadTolerance=1.5*metre;
 // Approximate distance limits from https://ffxiv.tuufless.com/static/fru/04_gaia_and_shiva/
 export const chainMin=8,chainLimit=26;
 const chainGrace=7,chainDuration=14;
+// Towers resolve ~4s after activation. Dark Water hits at 19s, 2s before Fate expires.
+// https://naurffxiv.com/ultimate/fru/guide/p4
+const towerAt=chainGrace+4;
+// Preserve the original NPC movement in seconds so everyone is in position at activation.
+export function chainPose(start,end,elapsed){
+ const f=Math.min(1,Math.max(0,(elapsed-2.07)/4.41));
+ return mix(start,end,f*f*(3-2*f));
+}
 // Split a slow frame at activation so moving back inside after 7s cannot
 // erase an invalid distance that was already present as the chains armed.
 export function untilChain(s,elapsed){
@@ -319,7 +327,7 @@ export function build(mode,caseData,method){
    return sides+(other===i?'頭割りの調整なし。':'水が偏るので '+roles[other]+' と交代。')+'中央の'+compass(fan(i))+'側で扇を誘導。';
   };
   const chainStart=list.length;
-  add('chain','塔踏み・扇誘導',9,all(i=>line(i)?tower(i):fan(i)),lead,9.5,{initial:lineStart,fans:l.fans});
+  add('chain','塔踏み・扇誘導',towerAt,all(i=>line(i)?tower(i):fan(i)),lead,9.5,{initial:lineStart,fans:l.fans});
   // Stagger the four rows to the south and widen the flanks. All placements
   // clear the fragment and the other seven centres, including player tolerance.
   const pairs=all(i=>[line(i)?(tier(i)<0?'A':'C'):(flank(i)<0?'D':'B'),['4','1','3','2'][slot(i)]]);

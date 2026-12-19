@@ -1,5 +1,5 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=52';
+import {chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=54';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
 import {createMarkers,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=47';
 import {approach,chainWalk,createWalk,isWalkStep} from '../walk.js?v=52';
@@ -174,6 +174,7 @@ export class Encounter{
   return this.start.map((p,i)=>{
    const a=this.humans.get(i);if(a)return a.p;
    if(this.walk)return this.walk.poses[i];
+   if(s.id==='chain')return chainPose(p,s.pos[i],t);
    if(s.chainWait?.[i])return chainWalk(s,t,i,p,s.pos[i]);
    if(s.back)return mix(p,s.pos[i],wingProgress(t,1));
    if(s.kind==='tower')return towerActor(s,this.steps[this.idx+1],this.beat,t,i,p,approach);
@@ -183,7 +184,7 @@ export class Encounter{
     if(t<.42)return mix(this.steps[this.idx-1].launch,p,1-Math.pow(1-t/.42,3));
     ratio=(t-.42)/(s.sec-.42);
    }
-   const f=Math.min(1,Math.max(0,s.id==='chain'?(ratio-.23)/.49:(ratio-.105-(i%3)*.018)/.59));
+   const f=Math.min(1,Math.max(0,(ratio-.105-(i%3)*.018)/.59));
    return mix(p,s.pos[i],f*f*(3-2*f));
   });
  }

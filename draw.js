@@ -5,7 +5,7 @@ import {fixedWindow,guideYaw,towerAim} from './p5.js?v=47';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=47';
 import {marking,orbVisible,wingIndex} from './practice.js?v=47';
 import {chainHold,chainLinks,chainPhase,roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=52';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=54';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];

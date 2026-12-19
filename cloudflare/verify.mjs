@@ -1,6 +1,6 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
-import {chainHold,chainPhase} from '../drill.js?v=52';
+import {chainHold,chainPhase} from '../drill.js?v=54';
 import {Encounter} from './engine.mjs';
 import {towerAim,towerCue} from '../p5.js?v=47';
 function practice(mode,options={}){
@@ -98,11 +98,11 @@ solo.humans.get(4).p=[0,98];
 solo.advance(.02);assert.equal(solo.state,'fail');
 assert.ok(solo.failure.brokenChains.every(pair=>pair.includes(4)));
 const late=practice('all');
-for(const [phase,time,expected] of [['take',.2,'fail'],['water',.2,'fail'],['dance',.2,'fail'],['dance',4.01,'run']]){
+for(const [phase,time,expected] of [['take',.2,'fail'],['water',.2,'fail'],['dance',1.98,'fail'],['dance',2,'run']])for(const spacing of [0,90]){
  cmd(late,0,'jump',{idx:late.steps.findIndex(s=>s.id===phase)});
  cmd(late,0,'start');late.elapsed=time;
  const [i,j]=late.data.l.edges;
- late.humans.get(i).p=[-90,0];late.humans.get(j).p=[90,0];
+ late.humans.get(i).p=[-spacing,0];late.humans.get(j).p=[spacing,0];
  late.advance(.01);assert.equal(late.state,expected);
 }
 console.log('Darklit live range checks, NPCs, shared failures, checkpoint timing and retries passed.');
