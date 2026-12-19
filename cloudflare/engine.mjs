@@ -30,7 +30,7 @@ export class Encounter{
   this.rate=rates.includes(config.rate)?config.rate:1;
   this.method=bladeMethods.includes(config.method)?config.method:bladeMethods[0];
   this.round=0;
-  this.state='ready';this.countdown=0;
+  this.state='ready';this.countdown=0;this.pullId=0;
  }
  get owner(){return this.players.keys().next().value}
  get roster(){return [...this.players.values()].map(p=>p.role)}
@@ -90,7 +90,9 @@ export class Encounter{
   if(!a||typeof m?.type!=='string')return false;
   const owner=id===this.owner,s=this.step;
   if(this.countdown){
-   if(!owner||m.round!==this.round||m.type!=='cancelCount')return false;
+   if(m.round!==this.round||m.type!=='cancelCount')return false;
+   // Guests may cancel this timer only. Older hosts sent no timer ID.
+   if(m.pullId!==this.pullId&&!(owner&&m.pullId===undefined))return false;
    this.countdown=0;
    return true;
   }
@@ -108,7 +110,7 @@ export class Encounter{
    switch(m.type){
     case 'countdown':
      if(this.active||!Number.isInteger(m.seconds)||m.seconds<1||m.seconds>60)return false;
-     this.countdown=m.seconds;
+     this.pullId++;this.countdown=m.seconds;
      return true;
     case 'jobs':
      if(validJobs(m.jobs))this.jobs=this.jobs.map((v,i)=>i===a.role||!this.humans.has(i)?m.jobs[i]:v);
@@ -295,7 +297,7 @@ export class Encounter{
   const a=this.players.get(id);
   return {type:'view',at,links,round:this.round,mode:this.mode,fullAttempt:this.fullAttempt,jobs:this.jobs,
    idx:this.idx,lbUsed:this.lbUsed,facing:this.facing,soloMark:this.step.soloMark,elapsed:this.elapsed,beat:this.beat,
-   rate:this.rate,lead:this.lead,countdown:this.countdown,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
+   rate:this.rate,lead:this.lead,countdown:this.countdown,pullId:this.pullId,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
    roster:this.roster,taken:[...this.marks.taken],failure:this.failure,repeatPattern:this.repeatPattern,
    downs:[...this.players.values()].filter(p=>p.damage).map(p=>p.role),
    me:a.role,guard:remaining(a.casts,'guard',this.clock)>0,casts:a.casts,damage:a.damage,

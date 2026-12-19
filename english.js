@@ -79,6 +79,7 @@ P4通し|Full P4
 視点|Camera
 開始|Start
 停止|Stop
+中止|Cancel
 やり直し|Retry
 次のタブ|Next tab
 キーボード|Keyboard
@@ -520,7 +521,8 @@ HP・MPは表示例です|Sample HP and MP
 開始まで|Starting in
 カウント秒数|Countdown in seconds
 カウント開始|Countdown
-カウント中止|Cancel
+カウント中止|Cancel countdown
+カウントを中止しました|Countdown canceled
 カウント中|Counting down
 立ち位置と担当ロールを確認してください|Check your position and role before the pull.
 鎖が切れました|Tether snapped

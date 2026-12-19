@@ -1,10 +1,10 @@
 import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=50';
 import {displayTime,publishAt} from './net-sync.js?v=48';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=52';
+import {installLanguage,isEnglish,localized} from './english.js?v=53';
 import {createRecords} from './records.js?v=46';
 import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=52';
+import {englishHelp} from './help-en.js?v=53';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -157,7 +157,7 @@ let marks,damage=null,failure=null,flight=null;
 let walk=null,lastPoses=null,awaitingParty=false;
 const leadSeconds=2;
 let lead=0,repeatPattern=false;
-let pullUntil=0,pullNumber=0,pullDuration=0;
+let pullUntil=0,pullNumber=0,pullDuration=0,pullId=0;
 let facing=null,stackParty=null,casts=freshCasts(),stageBase=0,frameStart=0;
 const skillTime=()=>stageBase+elapsed-lead;
 const usable=()=>!pullUntil&&!demo&&(state==='run'||state==='ready'&&!visitor());
@@ -878,7 +878,7 @@ function controller(now){
  if(pad.yaw)camera.view.spin(pad.yaw);
  if(pad.zoom!==1)camera.view.scale(pad.zoom);
  if(pullUntil){
-   if(pad.pause&&canManage())togglePull();
+   if(pad.pause)cancelPull();
    return;
  }
  if(pad.pause)pause();
@@ -1050,7 +1050,7 @@ document.addEventListener('keydown',e=>{
  const code=keyCode(e);
  const id=s.lb&&p5Keys.get(code)==='lb'?'lb':p4Keys.get(code);
  if(pullUntil){
-   if(id==='pause'&&!e.repeat&&canManage()){e.preventDefault();togglePull()}
+   if(id==='pause'&&!e.repeat){e.preventDefault();cancelPull()}
    return;
  }
  if(!id)return;
@@ -1238,7 +1238,7 @@ $('#help').onclick=()=>{
  <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。ホットバー中央のLB3ボタンが光ったら、クリックか ${key('lb')} キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後に${key('go')}で判定します。</p>
  <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/8564933/blog/5520620/" target="_blank" rel="noopener noreferrer">避け方の比較</a>　<a href="https://kanatan.info/archives/38622654.html" target="_blank" rel="noopener noreferrer">イディル式</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/36478083/blog/5524151/" target="_blank" rel="noopener noreferrer">視点固定式</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/15884688/blog/5564919/" target="_blank" rel="noopener noreferrer">片翼の塔内移動</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a>　<a href="https://github.com/awgil/ffxiv_bossmod/blob/1391bc42/BossMod/Modules/Dawntrail/Ultimate/FRU/FRUStates.cs#L2797" target="_blank" rel="noopener noreferrer">詠唱と着弾間隔</a></p>
  <h3>ルームでの練習</h3>
- <p>ホストは開始ボタンの上で1〜60秒を指定し、「カウント開始」を押せます。全員の盤面に実時間で残り秒数が表示され、ゼロで開始・再開・再挑戦します。「カウント中止」で取り消せます。通常の準備時間はカウントに置き換わります。P5の詠唱時間は変わりません。</p>
+ <p>ホストは開始ボタンの上で1〜60秒を指定し、「カウント開始」を押せます。全員の盤面に実時間で残り秒数が表示され、ゼロで開始・再開・再挑戦します。参加者は誰でも「カウント中止」ボタンか一時停止のキー・ボタンで取り消せます。秒数の変更とカウント開始はホストが行います。通常の準備時間はカウントに置き換わります。P5の詠唱時間は変わりません。</p>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
  <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
  ${cloudEndpoint?'<p>「Cloudflare」ではサーバーが進行と判定を担当します。Ping はサーバーとの往復時間です。進行役が退出すると、次に参加した人に操作権が移ります。</p>':''}
@@ -1436,7 +1436,12 @@ function roomMessage(key,m){
    toast(roles[role]+' が参加しました');refreshRoom();lastSend=0;streamView(performance.now(),lastPoses);
    return;
  }
- if(!actor||pullUntil)return;
+ if(!actor)return;
+ if(m.type==='cancelCount'){
+   if(m.round===round&&m.pullId===pullId&&pullUntil>performance.now())cancelPull();
+   return;
+ }
+ if(pullUntil)return;
  if(m.type==='job'){
    // Only the owner of this seat may change its job. No encounter reset.
    const next=changeSeatJob(jobs,actor.role,m);
@@ -1476,7 +1481,7 @@ function streamView(now,poses){
  lastSend=due;
  const stamp=performance.now();
  const countdown=pullUntil?Math.max(.001,(pullUntil-stamp)/1000):0;
- const shared={type:'view',at:stamp,countdown,links:linkList(),round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
+ const shared={type:'view',at:stamp,countdown,pullId,links:linkList(),round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
    taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  const personal=new Map();
  for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
@@ -1508,10 +1513,17 @@ function applyView(m){
  if(counting){
    // Only the host/Worker starts the round. Clients estimate the displayed
    // digit from the snapshot age, never starting early on a delayed link.
+   const id=Number.isSafeInteger(m.pullId)?m.pullId:0;
+   if(pullId!==id){
+     pullId=id;pullUntil=0;pullNumber=0;pullDuration=0;
+   }
    const ends=Math.max(1,arrival-age+1000*m.countdown);
    pullUntil=pullUntil?Math.min(pullUntil,ends):ends;
    if(dialog.open)dialog.close();
- }else pullUntil=0;
+ }else{
+   if(pullUntil&&m.state!=='run')toast('カウントを中止しました');
+   pullUntil=0;
+ }
  const oldDamage=damage;
  me=m.me;lbUsed=m.lbUsed;idx=m.idx;
  if(change)s=steps[idx];
@@ -1653,25 +1665,34 @@ function paintPull(now){
  clock.classList.toggle('soon',n<=3);
  if(n<=3)ping(690,.09);
 }
+// A participant can cancel only the countdown currently on their screen.
+// The host or Worker confirms it for everyone before any controls unlock.
+function cancelPull(){
+ if(!net||!pullUntil||!seats().includes(me))return;
+ if(visitor()){input({type:'cancelCount',pullId});return}
+ pullUntil=0;
+ clearInput();update();sendRoomNow();toast('カウントを中止しました');
+}
 function togglePull(){
- if(!canManage()||state==='run'||dialog.open)return;
- const field=$('#pullSeconds');
- if(!pullUntil&&!field.reportValidity())return;
- const seconds=field.valueAsNumber;
+ if(state==='run'||dialog.open)return;
  $('#pullToggle').blur();
- if(net.cloud){
-   input(pullUntil?{type:'cancelCount'}:{type:'countdown',seconds});
-   return;
- }
- pullUntil=pullUntil?0:performance.now()+seconds*1000;
+ if(pullUntil){cancelPull();return}
+ if(!canManage())return;
+ const field=$('#pullSeconds');
+ if(!field.reportValidity())return;
+ const seconds=field.valueAsNumber;
+ if(net.cloud){input({type:'countdown',seconds});return}
+ pullId++;
+ pullUntil=performance.now()+seconds*1000;
  clearInput();update();sendRoomNow();
 }
 $('#pullToggle').onclick=togglePull;
 function roomControls(){
  const other=follower(),occupied=seats();
  const counting=!!pullUntil;
- $('#pullControls').hidden=!canManage()||state==='run'||!occupied.includes(me);
- $('#pullSeconds').disabled=counting;
+ $('#pullControls').hidden=state==='run'||!occupied.includes(me)||(!counting&&!canManage());
+ $('#pullControls label').hidden=!canManage();
+ $('#pullSeconds').disabled=counting||!canManage();
  $('#pullToggle span').textContent=counting?'カウント中止':'カウント開始';
  $('#pullToggle').classList.toggle('cancel',counting);
  $('#float').hidden=counting||(state!=='pause'&&state!=='done');
@@ -1686,6 +1707,8 @@ function roomControls(){
  if(counting)btn.innerHTML=icon('clock')+'カウント中';
  else if(other)btn.innerHTML=icon('group')+(state==='run'?'ホストと同期中':state==='fail'?'ホストの再挑戦待ち':'ホストの操作待ち');
  $('.keyGuide').classList.toggle('guest',other);
+ $('.keyGuide').classList.toggle('counting',counting);
+ $('#stopLabel').textContent=counting?'中止':'停止';
  if(!roomOpen||!dialog.open||!net||!$('#roomSeats'))return;
  $('#roomStatus').textContent=networkNote;
  $('#toBoard').disabled=visitor()&&!viewKey;
@@ -1759,7 +1782,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=52':'?v=52')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=53':'?v=53')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

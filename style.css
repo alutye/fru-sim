@@ -748,6 +748,7 @@ dialog[open]:has(#bindingList){
 #padGuide kbd{color:var(--pad-key);border-color:#42958791;background:#153239;border-radius:1em}
 #keyboardGuide td:nth-child(7) kbd{background:none;color:var(--dim);box-shadow:none;border:none}
 .keyGuide.guest :is(td,th):nth-child(n+4):nth-child(-n+7){opacity:.48}
+.keyGuide.guest.counting :is(td,th):nth-child(5){opacity:1}
 @container(min-width:505px){
  #padGuide td:is(:nth-child(2),:nth-child(3)) kbd:after{content:'スティック';font-size:.87em}
 }
@@ -904,7 +905,7 @@ html:lang(en) .assignment{font-size:.72rem}
 /* Host controls share the start area. The clock stays pinned to the board. */
 .actions:has(#pullControls:not([hidden])){flex-wrap:wrap;row-gap:7px}
 #pullControls{display:flex;flex:0 0 100%;align-items:center;gap:7px;min-width:0}
-#pullControls[hidden],#pullClock[hidden]{display:none}
+#pullControls[hidden],#pullControls label[hidden],#pullClock[hidden]{display:none}
 #pullControls label{display:flex;align-items:center;gap:5px;color:var(--dim);font-size:.83rem}
 #pullSeconds{width:60px;height:35px;border:1px solid var(--line);border-radius:8px;background:#09182b;color:var(--fg);font:600 .95rem Arial,sans-serif;text-align:center;padding:0 3px}
 #pullSeconds:focus{outline:2px solid var(--mint)}
