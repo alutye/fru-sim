@@ -377,7 +377,7 @@ Escで取消|Esc to cancel
 招待コードまたはリンク|Invite code or link
 10文字のコード|10-character code
 参加する|Join
-自動では同じブラウザー内、暗号化中継（itty.ws）、直接通信（PeerJS Cloud）の順に試します|Auto tries local tabs, encrypted relay (itty.ws), then direct connections (PeerJS Cloud).
+自動では同じブラウザー内、直接通信（PeerJS Cloud）、暗号化中継（itty.ws）の順に試します|Auto tries local tabs, direct connections (PeerJS Cloud), then encrypted relay (itty.ws).
 信頼できる仲間とだけコードを共有してください|Share your code only with people you trust.
 音声・映像は送信しません|No audio or video is sent.
 ルームを作成|Create room

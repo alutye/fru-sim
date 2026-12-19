@@ -1,4 +1,5 @@
-import {roomKeys,createRelay} from "./relay.js?v=24";
+import {roomKeys,createRelay} from "./relay.js?v=48";
+import {linkClock} from "./net-sync.js?v=48";
 // Only the room owner advances the encounter. Guests send input, never outcomes.
 const protocol='eden-drill-24-';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -28,18 +29,20 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
  const channel=(auto||localOnly)&&typeof BroadcastChannel==='function'?new BroadcastChannel(protocol+room):null;
  const local=(to,msg)=>channel?.postMessage({from:self,to,msg});
  let peer,relay,keys,closed=false,signaling=false,opening,deadline,fallback,restart;
+ let directAttempt=false;
  const current=()=>recipients.get('host');
  const online=()=>!!(relay?.open||signaling);
  const labels={local:'同じブラウザー',relay:'中継',rtc:'直接通信'};
  function hostStatus(){
    if(!host||closed)return;
-   const available=[relay?.open?'中継':'',signaling?'直接通信':''].filter(Boolean);
+   const available=[signaling?'直接通信':'',relay?.open?'中継':''].filter(Boolean);
    if(available.length)status('招待できます ・ '+available.join(' / '));
    else status('再接続中…'+(channel?'　同じブラウザー内は利用可能':''));
  }
  function remove(key){
    const c=recipients.get(key);
    if(!c)return;
+   clearTimeout(c.warm);
    recipients.delete(key);
    if(!closed)drop(key);
    c.link?.close();
@@ -61,16 +64,27 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
    }
    if(Object.keys(group).length)relay?.submit('*',{type:'group',shared,personal:group});
  }
+ function probe(key,c){
+   if(closed||recipients.get(key)!==c)return;
+   c.probe=performance.now();
+   send(key,{type:'ping',stamp:c.probe});
+ }
  function accept(key,msg,via,link=null){
    if(closed||typeof key!=='string'||(host?!validCode(key):key!=='host')||typeof msg?.type!=='string')return;
    let c=recipients.get(key);
    if(!c){
      if(host?msg.type!=='join':!['view','refuse'].includes(msg.type))return;
-     c={via,link};recipients.set(key,c);
+     c={via,link,clock:linkClock()};recipients.set(key,c);
      if(host&&recipients.size>7){
        send(key,{type:'refuse',reason:'満員です。'});recipients.delete(key);
        return;
      }
+     // Issue the first probe after the join/view exchange, then warm up
+     // once more before the first regular heartbeat.
+     if(msg.type!=='refuse')queueMicrotask(()=>{
+       if(closed||recipients.get(key)!==c)return;
+       probe(key,c);c.warm=setTimeout(()=>probe(key,c),1000);
+     });
      if(!host){
        clearTimeout(opening);clearTimeout(deadline);clearTimeout(fallback);
        if(via!=='rtc')peer?.destroy();
@@ -80,12 +94,18 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
    }
    if(c.via!==via||c.link!==link){
      if(!host||msg.type!=='join'||Date.now()-c.t<4000)return;
-     const old=c.link;c.via=via;c.link=link;old?.close();
+     const old=c.link;c.via=via;c.link=link;c.clock=linkClock();old?.close();
    }
    c.t=Date.now();
    if(msg.type==='bye')return remove(key);
-   if(msg.type==='ping')return send(key,{type:'pong'});
-   if(msg.type!=='pong')receive(key,msg);
+   if(msg.type==='ping')return send(key,{type:'pong',stamp:msg.stamp,remote:performance.now()});
+   if(msg.type==='pong'){
+     if(c.probe!=null&&msg.stamp===c.probe){
+       c.clock.record(c.probe,msg.remote,performance.now());c.probe=null;
+     }
+     return;
+   }
+   receive(key,msg);
  }
  if(channel)channel.onmessage=({data})=>{if(data?.to===self)accept(data.from,data.msg,'local')};
  function setup(link){
@@ -93,10 +113,16 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
    if(host&&(typeof key!=='string'||!validCode(key))){link.close();return}
    link.on('open',()=>{
      if(closed||current()){link.close();return}
-     if(!host)link.send(hello);
+     if(!host){
+       if(relay){link.close();return}
+       link.send(hello);
+     }
    });
    link.on('data',m=>accept(key,m,'rtc',link));
-   const end=()=>{if(recipients.get(key)?.link===link)remove(key)};
+   const end=()=>{
+     if(recipients.get(key)?.link===link)remove(key);
+     else if(!closed&&!host&&auto&&!current())openRelay();
+   };
    link.on('close',end);link.on('error',end);
  }
  function direct(){
@@ -104,6 +130,7 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
    if(!host)status('直接通信でホストを探しています…');
    try{
      peer=new globalThis.Peer(host?keys.peer:'fru24-guest-'+self,{secure:true,debug:0});
+     directAttempt=true;
      peer.on('open',()=>{
        if(closed||current())return;
        signaling=true;
@@ -113,6 +140,7 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
      peer.on('connection',link=>{if(host)setup(link);else link.close()});
      peer.on('error',e=>{
        if(closed||current()||e.type==='peer-unavailable'&&host)return;
+       if(!host&&auto){openRelay();return}
        if(!host&&transport==='rtc'&&e.type==='peer-unavailable')status('直接通信のホストが見つかりません。コードと接続方法を確認してください。',true);
        if(host){signaling=peer.open;hostStatus()}
      });
@@ -121,7 +149,21 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
        signaling=false;hostStatus();
        if(host&&!peer.destroyed)restart=setTimeout(()=>{if(!closed&&peer.disconnected&&!peer.destroyed)peer.reconnect()},2600);
      });
-   }catch{hostStatus()}
+   }catch{if(!host&&auto)openRelay();else hostStatus()}
+ }
+ function openRelay(){
+   if(closed||current()||relay||!keys||localOnly||!(auto||transport==='relay'))return;
+   clearTimeout(fallback);
+   // Do not send a second join over WebRTC once we have committed to relay.
+   relay=createRelay({self,keys,onPacket:(key,m)=>accept(key,m,'relay'),onStatus:up=>{
+     if(closed)return;
+     if(host){hostStatus();return}
+     if(current()&&current().via!=='relay')return;
+     if(!up&&current())current().clock=linkClock();
+     status(up?(current()?'中継に再接続しました':'中継でホストを探しています…'):'中継に再接続中…');
+     if(up)relay.submit('host',hello);
+   }});
+   if(!host)peer?.destroy();
  }
  async function openNetwork(){
    if(closed||current()||localOnly)return;
@@ -130,17 +172,11 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
      return;
    }
    if(closed||current())return;
-   if(auto||transport==='relay'){
-     relay=createRelay({self,keys,onPacket:(key,m)=>accept(key,m,'relay'),onStatus:up=>{
-       if(closed)return;
-       if(host){hostStatus();return}
-       if(current()&&current().via!=='relay')return;
-       status(up?(current()?'中継に再接続しました':'中継でホストを探しています…'):'中継に再接続中…');
-       if(up)relay.submit('host',hello);
-     }});
-   }
-   if(host||!auto)direct();
-   else fallback=setTimeout(direct,3900);
+   direct();
+   // Owners listen on both paths. A guest tries RTC first and only
+   // opens a relay socket if signalling fails or connectivity times out.
+   if(host||!auto||!directAttempt)openRelay();
+   else if(!relay)fallback=setTimeout(openRelay,2800);
  }
  if(!host)local('host',hello);
  opening=setTimeout(openNetwork,host||!channel?0:220);
@@ -153,15 +189,20 @@ export function connectRoom({code='',role,receive,drop,status,localOnly=false,tr
    if(!host&&!current()){local('host',hello);relay?.submit('host',hello)}
    for(const [key,c] of recipients){
      if(Date.now()-c.t>18000)remove(key);
-     else send(key,{type:'ping'});
+     else probe(key,c);
    }
  },2400);
  function close(){
    if(closed)return;
-   for(const key of recipients.keys())send(key,{type:'bye'});
+   for(const [key,c] of recipients){clearTimeout(c.warm);send(key,{type:'bye'})}
    closed=true;
    for(const timer of [opening,deadline,fallback,restart])clearTimeout(timer);
    clearInterval(pulse);channel?.close();relay?.close();peer?.destroy();recipients.clear();
  }
- return {host,room,send,sendViews,close,remove,get online(){return online()}};
+ function stats(key='host'){
+   const c=recipients.get(key);
+   return c?{via:c.via,rtt:c.clock.rtt}:null;
+ }
+ const age=(stamp,now)=>current()?.clock.age(stamp,now)??0;
+ return {host,room,send,sendViews,close,remove,stats,age,get online(){return online()}};
 }

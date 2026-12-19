@@ -48,7 +48,7 @@ export function createRelay({self,keys,onStatus,onPacket}){
    if(['move','view','group'].includes(msg.type))queue=queue.filter(e=>e[0]!==to||e[1].type!==msg.type);
    if(queue.length>=48)return false;
    queue.push([to,msg]);
-   if(!flushTimer)flushTimer=setTimeout(flush,Math.max(0,lastSent+35-performance.now()));
+   if(!flushTimer)flushTimer=setTimeout(flush,Math.max(0,lastSent+25-performance.now()));
    return true;
  }
  async function read(raw){

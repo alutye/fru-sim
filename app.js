@@ -1,7 +1,9 @@
-import {installLanguage,isEnglish,localized} from './english.js?v=47';
+import {displayTime,publishAt} from './net-sync.js?v=48';
+import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
+import {installLanguage,isEnglish,localized} from './english.js?v=48';
 import {createRecords} from './records.js?v=46';
 import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=47';
+import {englishHelp} from './help-en.js?v=48';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -10,13 +12,13 @@ import {padReader,nextPracticeTab} from './gamepad.js?v=45';
 import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=47';
 import {installJobPins} from './pins.js?v=22';
-import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks,arenaRadius} from './drill.js?v=47';
+import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=47';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
 import {resize,render,setJobIcons} from './draw.js?v=47';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
 import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=47';
-import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
+import {isWalkStep,createWalk,approach} from './walk.js?v=30';
 const $=s=>document.querySelector(s);
 const icons={
  gamepad:'<path d="M8 5h8c3 0 4 2 5 6l1 6a2.5 2.5 0 0 1-4 2l-3-3H9l-3 3a2.5 2.5 0 0 1-4-2l1-6c1-4 2-6 5-6Z"/><path d="M6 11h4M8 9v4m7-1h.3M18 10h.3" stroke-linecap="round"/>',
@@ -173,7 +175,7 @@ function useAction(id){
 $('#sprint').onclick=()=>useAction('sprint');
 $('#protect').onclick=()=>useAction('guard');
 function runBudget(dt,actorCasts){
- return distanceBudget(s.lines||s.kind==='tower'?bladeSpeed:moveSpeed,dt,actorCasts,frameStart,skillTime());
+ return distanceBudget(movementSpeed(s),dt,actorCasts,frameStart,skillTime());
 }
 function sampleBlade(){
  if(s.kind==='stack'&&!stackParty){
@@ -534,13 +536,15 @@ function members(){
   const mark=isDown?'<span class="down" title="与ダメージ低下">↓低</span>':i===me?'<span class="you">自分</span>':human.includes(i)?'<span class="partyDot" title="参加者">●</span>':'';
   const caption=!realMode&&showEffects&&(guide||demo)?'<span class="assignment '+(k>=4?'blue':'red')+'">'+kinds[k].replace('ション','')+'</span>':'';
   const gauge='<span class="gauge" aria-hidden="true" title="HP・MPは表示例です"><span>'+hp+'</span><span>10000</span></span>';
-  const ident='<span class="identity"><span class="who"><small>Lv100</small><b>'+r+'</b><span>'+short+'</span></span>'+gauge+'<span class="detail">'+caption+mark+'</span></span>';
+  const level=human.includes(i)?'<small data-ping="'+i+'">…</small>':'<small>Lv100</small>';
+  const ident='<span class="identity"><span class="who">'+level+'<b>'+r+'</b><span>'+short+'</span></span>'+gauge+'<span class="detail">'+caption+mark+'</span></span>';
   const description=name+' '+active[i].map(key=>key==='rewind'&&s.returnIn?'リターン':names[key]).join('、')+(isDown?' 与ダメージ低下':'');
   return '<button class="member '+type+(showEffects?' crystal':'')+'" data-role="'+i+'" aria-pressed="'+(i===me)+'" aria-label="'+r+'を操作" aria-description="'+description+'" title="'+r+' '+name+'">'+jobIcon(i,true)+ident+'<span class="status">'+(lead?'':badge(i,active[i]))+'</span></button>'
  }).join('');
  // The dock shares the party timers and is independent of the camera and guide.
  fieldStatus.classList.toggle('partyView',fieldRows.length>1);
  fieldStatus.innerHTML=fieldRows.join('');
+ paintLinks();
  counters=Array.from(document.querySelectorAll('[data-expiry]'),node=>({node,end:Number(node.dataset.expiry)}));
 }
 // Preserve checkpoint navigation without coaching the next move.
@@ -804,8 +808,7 @@ function activateLB(){
 }
 function bounded(p){
  // Grazing sweeps can reach only the outermost part of the arena.
- const limit=s.lines?arenaRadius-1e-6:98;
- const d=Math.hypot(...p);return d>limit?[p[0]*limit/d,p[1]*limit/d]:p;
+ return boundPoint(p,s);
 }
 const readPad=padReader();
 let analog=[0,0],padConnected=false,padStatus='',padDrift=false;
@@ -953,6 +956,7 @@ function positionOK(poses){
 let lastRender=0;
 function frame(now){
  controller(now);
+ if(net&&now>=nextLinkPaint){nextLinkPaint=now+500;paintLinks()}
  if(visitor()){drawGuest(now);requestAnimationFrame(frame);return}
  // Spend the whole foreground frame budget. Split at each hit so neither a
  // slow frame nor a speed change grants extra time before the snapshot.
@@ -1175,7 +1179,7 @@ $('#help').onclick=()=>{
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
  <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
- <p>接続方法は通常「自動」で使えます。直接通信が不安定な場合は全員「中継のみ」で作り直してください。ホストがタブを閉じると終了します。</p>
+ <p>「自動」では別の端末と直接通信を試し、つながらない場合は中継を使います。ルームの数値は各参加者とホスト間の往復時間（Ping）です。自分の移動は入力直後から表示し、判定はホストが行います。直接通信が不安定な場合は全員「中継のみ」で作り直してください。ホストがタブを閉じると終了します。</p>
  <h3>ダメ低と被弾記録</h3>
  <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚、またはダメ低中にもう1枚受けると練習が止まります。塔や竜頭などの担当ミスは別に判定します。</p>
  <p>「被弾記録」で場所と原因を確認できます。リセットや被弾した場面への巻き戻しでダメ低は解除され、記録はこのブラウザに直近20件まで残ります。保存できない環境ではページを閉じるまで残ります。</p>
@@ -1244,15 +1248,49 @@ $('#setup').onclick=()=>{
    dialog.close();newSet(demo?'お手本モード':'設定を反映しました',!keep,keep)
  }
 };
-// Single-authority party practice. Only the host simulates movement and impacts.
+// The host resolves impacts and confirms movement for every party member.
 let net=null,networkNote='',roomOpen=false,roster=[],viewKey='',lastSend=0,round=0;
 const guests=new Map();
+const prediction=createPrediction();
+let remoteFrame=null,displayed=null,remoteLinks=[],nextLinkPaint=0;
 const visitor=()=>!!net&&!net.host;
 const seats=()=>!net?[]:net.host?[me,...Array.from(guests.values(),a=>a.role)]:roster;
 const occupant=i=>Array.from(guests.values()).find(a=>a.role===i);
-const newActor=(role,point)=>({role,p:[...point],casts:freshCasts(!!s.back),dir:[0,0],dest:null,damage:null,guard:!!s.back,
+const newActor=(role,point)=>({role,ack:0,p:[...point],casts:freshCasts(!!s.back),dir:[0,0],dest:null,damage:null,guard:!!s.back,
  flight:s.back?wingPath(point,data.c,skills.guard.duration-2):null,back:null});
-const input=m=>net?.send('host',{...m,round});
+function input(m){
+ const motion=motionMessage(m);
+ const packet=motion?{...m,round,seq:prediction.next()}:{...m,round};
+ const sent=net?.send('host',packet);
+ if(motion&&sent)prediction.record(packet,performance.now());
+ return sent;
+}
+function linkList(){
+ if(!net)return [];
+ if(visitor())return remoteLinks;
+ const links=roles.map(()=>null);
+ links[me]=['host',0];
+ for(const [key,a] of guests){
+   const c=net.stats(key);
+   if(c)links[a.role]=[c.via,c.rtt];
+ }
+ return links;
+}
+function paintLinks(){
+ if(!net)return;
+ const links=linkList();
+ for(const node of document.querySelectorAll('[data-ping]')){
+   const i=Number(node.dataset.ping),entry=links[i];
+   if(!Array.isArray(entry))continue;
+   const [via,rtt]=entry;
+   const method=(isEnglish()?{local:'Local',relay:'Relay',rtc:'Direct'}:{local:'同一端末',relay:'中継',rtc:'直接'})[via];
+   const ms=Number.isFinite(rtt)?rtt+'ms':'…';
+   const title=via==='host'?'HOST':method?method+' '+ms:'…';
+   const label=node.hasAttribute('data-method')||via==='host'?title:ms;
+   if(node.textContent!==label)node.textContent=label;
+   if(node.title!==title)node.title=title;
+ }
+}
 function stageActors(retryReturn=false){
  if(!net?.host)return;
  round++;
@@ -1276,9 +1314,8 @@ function moveGuests(dt){
      continue;
    }
    if(s.knock?.includes(a.role)&&elapsed<.42)continue;
-   const before=a.p,[x,y]=a.dir,d=Math.hypot(x,y),speed=runBudget(dt,a.casts);
-   if(d){a.p=bounded([a.p[0]+x/Math.max(d,1)*speed,a.p[1]+y/Math.max(d,1)*speed]);a.dest=null}
-   else if(a.dest){a.p=approach(a.p,a.dest,speed);if(a.p===a.dest)a.dest=null}
+   const before=a.p;
+   moveActor(a,runBudget(dt,a.casts),s);
    if(!lead&&marks.collect(s.id,a.role,a.p,before))members();
  }
 }
@@ -1353,6 +1390,10 @@ function roomMessage(key,m){
  }
  if(flight)return;
  if(m.type==='lb'&&m.idx===idx){issueLB(actor.role);return}
+ if(motionMessage(m)&&Number.isSafeInteger(m.seq)){
+   if(m.seq<=actor.ack)return;
+   actor.ack=m.seq;
+ }
  acceptInput(actor,m);
 }
 // Background tabs can stop rendering. Acknowledge lobby changes immediately.
@@ -1362,13 +1403,15 @@ function sendRoomNow(){
  streamView(performance.now(),lastPoses);
 }
 function streamView(now,poses){
- if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?65:600))return;
- lastSend=now;
- const shared={type:'view',round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
+ if(!net?.host||!guests.size)return;
+ const due=publishAt(now,lastSend,state==='run');
+ if(due===null)return;
+ lastSend=due;
+ const shared={type:'view',at:performance.now(),links:linkList(),round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
    taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  const personal=new Map();
  for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
-     flight:a.flight,dest:a.dest});
+     flight:a.flight,dest:a.dest,ack:a.ack,dir:a.dir});
  net.sendViews({...shared,data},personal);
 }
 let remoteDown=[],visual=null;
@@ -1376,6 +1419,9 @@ function applyView(m){
  if(!Number.isInteger(m.idx)||!Number.isInteger(m.me)||!roles[m.me]||!['song','all','crystal','p5'].includes(m.mode)||!['ready','run','pause','fail','done'].includes(m.state))return;
  if(!Array.isArray(m.poses)||m.poses.length!==8||!m.poses.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.hypot(...p)<150))return;
  const fresh=!viewKey||round!==m.round||mode!==m.mode;
+ const arrival=performance.now(),age=net.age(m.at,arrival);
+ const restart=fresh||me!==m.me||state!=='run'||m.state!=='run'||rate!==m.rate;
+ const former=remoteFrame;
  if(fresh){
    if(!m.data)return;
    let next;
@@ -1400,6 +1446,10 @@ function applyView(m){
  guard=m.guard;flight=m.flight;returnPoint=m.returnPoint;failure=m.failure;damage=m.damage;
  streak=m.streak;results=m.results.map(value=>['good','hurt','bad'].includes(value)?value:'');roster=m.roster;repeatPattern=m.repeatPattern;remoteDown=m.downs;
  live=m.poses[me];dest=m.dest;lastPoses=m.poses;
+ remoteLinks=Array.isArray(m.links)?m.links:[];
+ if(restart)displayed=null;
+ remoteFrame={...m,anchor:arrival-age};
+ prediction.reconcile(m,s,arrival,age,net.stats()?.rtt,restart||(former?.idx!==idx&&!!s.initial));
  if(pendingJob&&(pendingJob.role!==me||pendingJob.code===jobs[me]))clearPendingJob();
  if(!visual||change||state!=='run')visual=m.poses;
  if(change||!marks)marks=createMarkers(data.c,me);
@@ -1411,7 +1461,18 @@ function applyView(m){
  if(state==='done'&&prior!=='done')records.complete();
  if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
  if(state!=='run'||flight||fresh)clearInput();
- const token=JSON.stringify([round,state,me,idx,s.soloMark,beat,towerCue(s,elapsed),!!lead,guard,lbUsed,m.taken,roster,rate,remoteDown,jobs]);
+ syncGuestTime(arrival);
+ refreshGuest(change);
+}
+function syncGuestTime(now){
+ if(!remoteFrame)return;
+ displayed=displayTime(remoteFrame,steps,now,displayed);
+ if(idx!==displayed.idx){idx=displayed.idx;s=steps[idx]}
+ ({elapsed,lead,beat,stageBase}=displayed);
+ if(flight)beat=wingFrame(flight,elapsed).index;
+}
+function refreshGuest(change){
+ const token=JSON.stringify([round,state,me,idx,s.soloMark,beat,towerCue(s,elapsed),!!lead,guard,lbUsed,[...marks.taken],roster,rate,remoteDown,jobs]);
  if(token!==viewKey){
    viewKey=token;$('#speed').value=String(rate);update();
    if(!realMode&&change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
@@ -1420,12 +1481,25 @@ function applyView(m){
 }
 function drawGuest(now){
  if(!visual)return;
+ const tick=performance.now();
+ if(remoteFrame&&state==='run'){
+   const prior=[idx,beat,!!lead,towerCue(s,elapsed)];
+   syncGuestTime(tick);
+   if(prior[0]!==idx||prior[1]!==beat||prior[2]!==!!lead||prior[3]!==towerCue(s,elapsed))refreshGuest(prior[0]!==idx);
+   else clockText();
+ }
  const f=Math.min(1,Math.max(0,(now-last)/45));last=now;
  visual=lastPoses.map((p,i)=>mix(visual[i],p,f));
+ const predicted=prediction.sample(tick);
+ if(predicted){
+   visual[me]=predicted.p;live=predicted.p;dest=predicted.dest;
+ }else if(flight&&state==='run'&&elapsed>=.42){
+   visual[me]=wingFrame(flight,elapsed).point;
+ }
  const target=state!=='done'&&!flight;
  render({realMode,camera:camera.begin(visual[me]),preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
    guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show:target&&guide,
-   inside:positionOK(lastPoses)});
+   inside:positionOK(visual)});
 }
 function dropped(key){
  if(visitor()){leaveRoom('ホストとの接続が終了しました');return}
@@ -1502,12 +1576,15 @@ function roomControls(){
  $('#roomSeats').innerHTML=roles.map((r,i)=>{
    const busy=occupied.includes(i),self=i===me;
    const label=busy?(i===occupied[0]?(self?'自分・ホスト':'ホスト'):self?'自分':'参加中'):'NPC';
-   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'||(other&&!viewKey)?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+shortName(jobs[i])+'</span><small>'+label+'</small></button>'
+   const link=busy&&i!==occupied[0]?'<small data-ping="'+i+'" data-method>…</small>':'';
+   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'||(other&&!viewKey)?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+shortName(jobs[i])+'</span><small>'+label+'</small>'+link+'</button>'
  }).join('');
+ paintLinks();
 }
 function leaveRoom(msg){
  clearPendingJob();
  const wasHost=net?.host;setJobs(localJobs);
+ prediction.reset();remoteFrame=null;displayed=null;remoteLinks=[];
  net?.close();net=null;guests.clear();roster=[];viewKey='';visual=null;remoteDown=[];roomOpen=false;
  if(dialog.open)dialog.close();
  if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search);
@@ -1517,7 +1594,7 @@ function openLobby(){
  roomOpen=true;
  if(!net){
    modal('パーティ練習',
-     '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><div class="transport"><label for="roomTransport">接続方法</label><div class="select"><select id="roomTransport"><option value="auto">自動</option><option value="relay">中継のみ</option><option value="rtc">直接通信のみ</option></select></div></div><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">自動では同じブラウザー内、暗号化中継（itty.ws）、直接通信（PeerJS Cloud）の順に試します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
+     '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><div class="transport"><label for="roomTransport">接続方法</label><div class="select"><select id="roomTransport"><option value="auto">自動</option><option value="relay">中継のみ</option><option value="rtc">直接通信のみ</option></select></div></div><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">自動では同じブラウザー内、直接通信（PeerJS Cloud）、暗号化中継（itty.ws）の順に試します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
      '<button class="primary" id="makeRoom">ルームを作成</button>');
    const field=$('#joinCode');
    if(validCode(roomCode(location.hash)))field.value=roomCode(location.hash);
@@ -1550,7 +1627,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=46':'?v=46')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=48':'?v=48')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };
@@ -1563,7 +1640,7 @@ function startRoom(code,transport=$('#roomTransport')?.value||'auto'){
  networkNote=code?'ホストに接続中…':'オンライン接続を準備中…';
  net=connectRoom({code,transport,role:me,receive:roomMessage,drop:dropped,status:(note,failed)=>{
     if(note!==networkNote&&visitor()&&viewKey){
-      if(note.includes('再接続中'))clearInput();
+      if(note.includes('再接続中')){clearInput();prediction.reset();lastDir=[0,0];analog=[0,0]}
       if(!dialog.open)toast(note);
     }
     networkNote=note;
