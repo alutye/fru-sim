@@ -1,5 +1,6 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
+import {chainHold,chainPhase} from '../drill.js?v=52';
 import {Encounter} from './engine.mjs';
 import {towerAim,towerCue} from '../p5.js?v=47';
 function practice(mode,options={}){
@@ -35,11 +36,11 @@ const check=(mode,initial,stop,opts,method)=>{
  let seq=0,tag='';
  for(let n=0;n<15000&&r.active&&!stop(r.step);n++){
   const s=r.step;
-  const nextTag=[r.idx,r.beat,!!r.lead,towerCue(s,r.elapsed)].join('/');
+  const nextTag=[r.idx,r.beat,!!r.lead,towerCue(s,r.elapsed),s.chainWait&&chainPhase(s,r.elapsed)].join('/');
   if(tag!==nextTag){
    tag=nextTag;
    if(!r.lead&&!s.back)for(let i=0;i<8;i++){
-    const target=s.kind==='tower'?towerAim(s,r.steps[r.idx+1],r.beat,r.elapsed,i):s.pos[i];
+    const target=s.kind==='tower'?towerAim(s,r.steps[r.idx+1],r.beat,r.elapsed,i):chainHold(s,r.elapsed,i)??(s.chainWait?s.aim[i]:s.pos[i]);
     if(target)cmd(r,i,'move',{dest:target,seq:++seq});
    }
   }
@@ -54,7 +55,7 @@ const check=(mode,initial,stop,opts,method)=>{
 };
 for(const method of ['nukemaru','idyll','fixed'])for(const wing of [1,-1]){
  const opts={wing,firstTower:1,blade:-1,source:3,cardinal:1,secondTower:1};
- check('song',x=>x.id==='chain',x=>x.id==='dance',opts,method);
+ check('song',x=>x.id==='chain',x=>x.id==='akh1',opts,method);
  check('crystal',x=>x.id==='take2',x=>x.id==='akh2',opts,method);
  check('p5',x=>x.tick===0,x=>x.kind==='tail',opts,method);
  check('p5',x=>x.kind==='tower'&&!x.n,x=>x.kind==='strike',opts,method);
@@ -105,3 +106,48 @@ for(const [phase,time,expected] of [['take',.2,'fail'],['water',.2,'fail'],['dan
  late.advance(.01);assert.equal(late.state,expected);
 }
 console.log('Darklit live range checks, NPCs, shared failures, checkpoint timing and retries passed.');
+
+for(const shape of ['0','1','2']){
+ const r=practice('song',{shape});
+ cmd(r,0,'start');
+ const [a,b,c,d]=r.data.l.edges;
+ r.lead=0;r.elapsed=6.95;
+ const set=(i,x,y)=>{r.humans.get(i).p=[x,y]};
+ set(a,-20,0);set(b,-30,60);set(c,30,60);set(d,19,0);
+ r.advance(.03);assert.equal(r.state,'run');
+ r.advance(.03);assert.equal(r.state,'fail');
+ assert.deepEqual(r.failure.brokenChains,[[d,a]]);
+ assert.match(r.failure.error,/近すぎ/);
+ cmd(r,0,'start');r.elapsed=7.12;
+ set(a,-20,0);set(b,-30,60);set(c,30,60);set(d,20,0);
+ r.advance(.07);assert.ok(r.active);
+ cmd(r,d,'move',{dest:[0,0],seq:1});
+ r.advance(.07);assert.deepEqual(r.failure.brokenChains,[[d,a]]);
+}
+for(const rate of [.5,1.5]){
+ const r=practice('song'),time=r.clock,layout=r.data;
+ cmd(r,0,'speed',{rate});
+ for(const seconds of [0,1.5,61,'5',null])assert.equal(cmd(r,0,'countdown',{seconds}),false);
+ assert.equal(cmd(r,1,'countdown',{seconds:3}),false);
+ assert.ok(cmd(r,0,'countdown',{seconds:3}));
+ r.advance(1);
+ assert.equal(r.countdown,2);assert.equal(r.clock,time);assert.equal(r.data,layout);
+ for(const id of r.players.keys())assert.equal(r.view(id,0,r.poses(),[]).countdown,2);
+ assert.equal(cmd(r,0,'start'),false);assert.equal(cmd(r,1,'cancelCount'),false);
+ assert.ok(cmd(r,0,'cancelCount'));assert.equal(r.countdown,0);assert.equal(r.state,'ready');
+ cmd(r,0,'countdown',{seconds:3});r.advance(2.9);assert.equal(r.state,'ready');
+ r.advance(.2);assert.ok(r.active);assert.equal(r.lead,0);
+ assert.ok(Math.abs(r.elapsed-rate*.1)<1e-7);
+ cmd(r,0,'pause');const freeze=r.elapsed;
+ cmd(r,0,'countdown',{seconds:2});r.advance(1);assert.equal(r.elapsed,freeze);
+ r.advance(1);assert.ok(r.active);assert.equal(r.elapsed,freeze);
+ r.fail(0,'retry');const data=r.data;
+ cmd(r,0,'countdown',{seconds:3});r.advance(3);assert.ok(r.active);assert.equal(r.data,data);
+ cmd(r,0,'pause');cmd(r,0,'countdown',{seconds:5});r.leave(0);
+ assert.equal(r.countdown,0);assert.equal(r.owner,1);
+ assert.ok(cmd(r,1,'countdown',{seconds:1}));
+}
+const casting=practice('p5'),castTime=casting.lead;
+cmd(casting,0,'countdown',{seconds:3});casting.advance(3);
+assert.ok(casting.active&&castTime>0);assert.equal(casting.lead,castTime);
+console.log('Minimum range, host controls, wall-clock countdown, cancellation, resume, retry, migration and P5 cast passed.');

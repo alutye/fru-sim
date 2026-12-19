@@ -517,7 +517,22 @@ HP・MPは表示例です|Sample HP and MP
 残る帯を避け、ボスの左右で4人ずつ頭割り|Dodge the remaining lines and form two light parties beside the boss.
 外周の帯に注意して次の攻撃に備えます|Watch for lines at the edge.
 塔の順番と光った翼を確認|Read the tower order and glowing wing.
+開始まで|Starting in
+カウント秒数|Countdown in seconds
+カウント開始|Countdown
+カウント中止|Cancel
+カウント中|Counting down
+立ち位置と担当ロールを確認してください|Check your position and role before the pull.
 鎖が切れました|Tether snapped
+鎖切れ（近すぎ）|Tether snapped (too close)
+鎖切れ（遠すぎ）|Tether snapped (too far)
+鎖切れ（近・遠）|Tethers snapped (both limits)
+鎖の相手とはそれぞれ{}〜{}mを保ってください|Stay {1}–{2}m from each tether partner.
+鎖待ち|Hold
+北側で鎖の間隔を保つ|Keep your distance on the north side.
+南側で鎖の間隔を保つ|Keep your distance on the south side.
+線が消えたら中央へ|Move to center when the tethers fade.
+誘導役以外の線付きは鎖が消えてから中央へ|Tethered players other than the bait tank move to center once the tethers fade.
 線でつながった相手とは{}m以内を保ってください|Stay within {1}m of each tether partner.
 扇と線を分けます|Keep the cone away from the tether.
 左右の直線で頭割り|Stack in the two lanes.

@@ -35,11 +35,11 @@ export const fragment=[0,-16*metre],fragmentRadius=3.5*metre;
 export const spreadTolerance=1.5*metre;
 // Refulgent Chain lasts 7s, followed by 14s of Refulgent Fate.
 // https://ffxiv.consolegameswiki.com/wiki/Futures_Rewritten_(Ultimate)
-// Approximate maximum from https://ffxiv.tuufless.com/static/fru/04_gaia_and_shiva/
-export const chainLimit=26;
+// Approximate distance limits from https://ffxiv.tuufless.com/static/fru/04_gaia_and_shiva/
+export const chainMin=8,chainLimit=26;
 const chainGrace=7,chainDuration=14;
 // Split a slow frame at activation so moving back inside after 7s cannot
-// erase an overextension that was already present as the chains armed.
+// erase an invalid distance that was already present as the chains armed.
 export function untilChain(s,elapsed){
  if(s.chainAt==null)return Infinity;
  const wait=chainGrace-s.chainAt-elapsed;
@@ -55,19 +55,29 @@ export function chainPhase(s,elapsed){
 export function chainLinks(l,poses){
  return l.edges.map((a,i)=>{
   const b=l.edges[(i+1)%l.edges.length];
-  return {a,b,length:dist(poses[a],poses[b])/metre};
+  const length=dist(poses[a],poses[b])/metre;
+  const short=length<chainMin-1e-9,long=length>chainLimit+1e-9;
+  return {a,b,length,short,long,warn:length<=chainMin+2||length>=chainLimit-2};
  });
 }
 export function chainFailure(l,poses){
- const broken=chainLinks(l,poses).filter(edge=>edge.length>chainLimit+1e-9);
+ const broken=chainLinks(l,poses).filter(edge=>edge.short||edge.long);
  if(!broken.length)return null;
- const detail=broken.map(({a,b,length})=>{
+ const short=broken.some(edge=>edge.short),long=broken.some(edge=>edge.long);
+ const error=short?(long?'鎖切れ（近・遠）':'鎖切れ（近すぎ）'):'鎖切れ（遠すぎ）';
+ const detail=broken.map(({a,b,length,short})=>{
   const measured=length.toFixed(1);
-  const distance=Number(measured)>chainLimit?measured+'m':'>'+chainLimit+'m';
+  // Do not display a rounded 7.99m or 26.01m as an allowed distance.
+  const distance=short&&Number(measured)>=chainMin?'<'+chainMin+'m':
+    !short&&Number(measured)<=chainLimit?'>'+chainLimit+'m':measured+'m';
   return roles[a]+' ↔ '+roles[b]+' ('+distance+')';
  }).join(' / ');
- return {brokenChains:broken.map(({a,b})=>[a,b]),error:'鎖が切れました',
-  cause:detail+'。線でつながった相手とは'+chainLimit+'m以内を保ってください。'};
+ return {brokenChains:broken.map(({a,b})=>[a,b]),error,
+  cause:detail+'。鎖の相手とはそれぞれ'+chainMin+'〜'+chainLimit+'mを保ってください。'};
+}
+// At Somber Dance, only tethered non-baiters need a temporary stop.
+export function chainHold(s,t,i){
+ return s.chainWait?.[i]&&chainPhase(s,t)==='active'?s.chainWait[i]:null;
 }
 export function fanTargets(positions){
  return positions.map(([x,y],i)=>({i,r:x*x+y*y,angle:Math.atan2(y,x)}))
@@ -327,14 +337,18 @@ export function build(mode,caseData,method){
   const gather=stack(all(i=>i).filter(i=>i!==baitTank),[0,0]);
   const wait=all(i=>i===baitTank?edge:gather(i));
   const aim=all(i=>i===baitTank?edge:[0,0]);
+  // Keep the north/south rows apart until the chains fade. The actual
+  // resolution still uses the tank's edge and the seven-player center.
+  const chainWait=all(i=>line(i)&&i!==baitTank?[flank(i)*7,tier(i)*26]:null);
   add('dance','宵闇の舞踏技',4.5,wait,i=>i===baitTank?
     '東か西の外周で無敵を使い、2回受ける。残り7人は中央で待機。':
     roles[baitTank]+'が外周に誘導。'+(i===0?'中央で待機し、2回受けたら誘導側のマーカーへ。':'中央で待機し、そのまま次の頭割りを受ける。'),
-    i=>i===baitTank?14:15,{aim,baitTank,far});
+    i=>i===baitTank?14:15,{aim,baitTank,far,chainWait});
   // Keep the tether clock aligned even on retries or a direct checkpoint jump.
   let age=0;
   for(const step of list.slice(chainStart)){
     step.chainAt=age;
+    if(step.chainWait)step.chainRelease=chainGrace+chainDuration-age;
     age+=step.sec;
   }
   list.push(...unity(1,edge));

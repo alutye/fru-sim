@@ -1,11 +1,11 @@
-import {localized} from './english.js?v=51';
+import {localized} from './english.js?v=52';
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=43';
 import {fixedWindow,guideYaw,towerAim} from './p5.js?v=47';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=47';
 import {marking,orbVisible,wingIndex} from './practice.js?v=47';
-import {chainLinks,chainLimit,chainPhase,roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=51';
+import {chainHold,chainLinks,chainPhase,roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=52';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -385,10 +385,10 @@ function drawAero(s,me,q,poses,show,realMode){
  g.restore();
 }
 function drawChains(phase,l,poses,show,broken){
- for(const {a,b,length} of chainLinks(l,poses)){
+ for(const {a,b,warn:nearLimit} of chainLinks(l,poses)){
   const p=poses[a],end=poses[b];
   const cut=broken?.some(([i,j])=>i===a&&j===b);
-  const warn=show&&phase==='active'&&length>=chainLimit-2;
+  const warn=show&&phase==='active'&&nearLimit;
   const color=cut?'#ff3450':warn?'#ff7829':'#f9ca6b';
   const parts=cut?[[p,mix(p,end,.45)],[mix(p,end,.55),end]]:[[p,end]];
   glow(color,2);
@@ -396,8 +396,10 @@ function drawChains(phase,l,poses,show,broken){
   unglow();
   for(const [u,v] of parts)line(u,v,cut?'#ffd4d9':'#fff7ca',.39);
  }
- // Draw the break marks last, above any intact lines crossing the same point.
- if(broken)for(const [a,b] of broken){
+}
+// Short tethers can snap under overlapping actors. Keep the cross visible.
+function chainBreakMarks(poses,broken){
+ for(const [a,b] of broken){
    const [x,y]=mix(poses[a],poses[b],.5);
    circle([x,y],4.2,'#650e24','#ff6374',.65);
    line([x-1.8,y-1.8],[x+1.8,y+1.8],'#fff',.9);
@@ -690,15 +692,17 @@ export function render(v){
  }
  if(s.p5)finalHazards(v,finalTools());else hazards(v);
  const {marks,damage,flight}=v;
+ const hold=chainHold(s,v.q*s.sec,me);
  const aim=s.kind==='tower'?towerAim(s,v.steps?.[idx+1],v.beat,v.q*s.sec,me):
-   s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me];
+   s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):hold??v.aim??s.aim?.[me];
  if(flight&&!v.realMode)flightTrace(flight,poses[me],v.q*s.sec);
  if(damage)damagePin(damage.point);
  const pickup=s.pickup?.[me]&&marks&&!marks.taken.has(me)?s.pickup[me]:null;
  if((v.target??true)&&!flight&&(pickup||!s.wave||s.id==='place')&&aim){
    if(pickup){
      if(dist(poses[me],pickup)>10)destination(poses[me],pickup,time,false,orbRadius,true,show);
-   }else destination(poses[me],aim,time,inside,typeof s.radius==='function'?s.radius(me):s.radius,false,show);
+   }else if(hold)destination(poses[me],hold,time,dist(poses[me],hold)<=5,5,false,show);
+   else destination(poses[me],aim,time,inside,typeof s.radius==='function'?s.radius(me):s.radius,false,show);
  }
  if(dest){circle(dest,3,null,'#fff',.4);circle(dest,1,'#fff')}
  if(['chain','take','water'].includes(s.id)){
@@ -715,6 +719,7 @@ export function render(v){
    circle(aim,1.85,'#98fff3','#08272c',.48);
  }
  if(s.id==='chain')for(const i of data.l.lines)tetherBadge(poses[i],i===me);
+ if(v.brokenChains)chainBreakMarks(poses,v.brokenChains);
  if(marks&&marking(s.id)){
    // Give the player's marker first choice. Offset the other numbers when
    // several players share the same position, without changing hitboxes.

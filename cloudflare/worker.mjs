@@ -87,16 +87,17 @@ export class PracticeRoom extends DurableObject{
   c.probe=now;this.send(ws,{type:'ping',stamp:now});
  }
  tick(now){
-  if(this.room.active){
+  if(this.room.ticking){
+   const counting=this.room.countdown>0;
    this.room.advance((now-this.last)/1000);
-   if(!this.room.active)this.dirty=true;
+   if(!this.room.ticking||counting&&!this.room.countdown)this.dirty=true;
   }
   this.last=now;
  }
  schedule(){
   if(this.timer!==null)clearTimeout(this.timer);
   if(!this.room)return;
-  const now=Date.now(),wait=this.dirty?0:this.room.active?Math.max(1,this.due-now):Math.max(1,this.heartbeat-now);
+  const now=Date.now(),wait=this.dirty?0:this.room.ticking?Math.max(1,this.due-now):Math.max(1,this.heartbeat-now);
   this.timer=setTimeout(()=>this.flush(),wait);
  }
  flush(){
@@ -111,12 +112,14 @@ export class PracticeRoom extends DurableObject{
    }
   }
   const r=this.room;if(!r)return;
-  if(this.dirty||r.active){
+  if(this.dirty||r.ticking){
    const links=Array(8).fill(null),poses=r.poses();
    for(const [ws,a] of r.players)links[a.role]=['cloud',this.members.get(ws).clock.rtt];
    this.dirty=false;
    for(const ws of r.players.keys())this.send(ws,r.view(ws,now,poses,links));
-   this.due=this.due<=now&&this.due>now-34?this.due+1000/30:now+1000/30;
+   // During a countdown clients interpolate the display. Wake on zero.
+   this.due=r.countdown?now+Math.min(250,Math.ceil(r.countdown*1000)):
+     this.due<=now&&this.due>now-34?this.due+1000/30:now+1000/30;
   }
   this.schedule();
  }

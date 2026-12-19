@@ -1,8 +1,8 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=51';
+import {chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=52';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
 import {createMarkers,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=47';
-import {approach,createWalk,isWalkStep} from '../walk.js?v=30';
+import {approach,chainWalk,createWalk,isWalkStep} from '../walk.js?v=52';
 import {freshCasts,remaining,cast,distanceBudget,skills} from '../actions.js?v=40';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
 import {acceptInput,chooseSeat,validPoint} from '../room.js?v=48';
@@ -30,20 +30,21 @@ export class Encounter{
   this.rate=rates.includes(config.rate)?config.rate:1;
   this.method=bladeMethods.includes(config.method)?config.method:bladeMethods[0];
   this.round=0;
-  this.state='ready';
+  this.state='ready';this.countdown=0;
  }
  get owner(){return this.players.keys().next().value}
  get roster(){return [...this.players.values()].map(p=>p.role)}
  get clock(){return this.stageBase+this.elapsed-this.lead}
  get step(){return this.steps[this.idx]}
  get active(){return this.state==='run'}
+ get ticking(){return this.active||this.countdown>0}
  get lbOwner(){return this.step.lb?.ids.find(i=>this.humans.has(i))??-1}
  get deadline(){
   const s=this.step;
   return s.kind==='tower'?towerDeadline(s,this.beat):s.wave&&!this.beat?s.sec*s.wave.split:s.sec;
  }
  join(id,wanted){
-  if(this.players.has(id)||this.state!=='ready')return false;
+  if(this.players.has(id)||this.state!=='ready'||this.countdown)return false;
   const role=chooseSeat(this.roster,wanted);
   if(role<0)return false;
   this.players.set(id,{role});
@@ -53,6 +54,7 @@ export class Encounter{
  }
  leave(id){
   const a=this.players.get(id);if(!a)return;
+  if(id===this.owner)this.countdown=0;
   if(this.walk)this.walk.poses[a.role]=a.p.slice();
   this.players.delete(id);this.humans.delete(a.role);
  }
@@ -71,7 +73,7 @@ export class Encounter{
   if(retry&&old?.soloMark&&this.idx===at)this.steps[at]=old;
   const s=this.steps[at];
   this.round++;
-  Object.assign(this,{state:retry?'run':'ready',idx:at,elapsed:0,stageBase:0,beat:0,repeatPattern:!!repeat,
+  Object.assign(this,{countdown:0,state:retry?'run':'ready',idx:at,elapsed:0,stageBase:0,beat:0,repeatPattern:!!repeat,
     lead:retry?0:s.tick===0?bladeCast:(at===0||s.id==='chain'||s.id==='clocks')?2:0,
     lbUsed:-1,results:retry?this.results.slice(0,at):[],streak:0,fullAttempt:false,
     marks:createMarkers(this.data.c,leader),failure:null,stack:null,facing:retry?this.facing:null,guideSince:0});
@@ -87,6 +89,11 @@ export class Encounter{
   const a=this.players.get(id);
   if(!a||typeof m?.type!=='string')return false;
   const owner=id===this.owner,s=this.step;
+  if(this.countdown){
+   if(!owner||m.round!==this.round||m.type!=='cancelCount')return false;
+   this.countdown=0;
+   return true;
+  }
   if(m.type==='job'){
    this.jobs=changeSeatJob(this.jobs,a.role,m);return true;
   }
@@ -99,6 +106,10 @@ export class Encounter{
   if(m.round!==this.round)return false;
   if(owner){
    switch(m.type){
+    case 'countdown':
+     if(this.active||!Number.isInteger(m.seconds)||m.seconds<1||m.seconds>60)return false;
+     this.countdown=m.seconds;
+     return true;
     case 'jobs':
      if(validJobs(m.jobs))this.jobs=this.jobs.map((v,i)=>i===a.role||!this.humans.has(i)?m.jobs[i]:v);
      return true;
@@ -161,6 +172,7 @@ export class Encounter{
   return this.start.map((p,i)=>{
    const a=this.humans.get(i);if(a)return a.p;
    if(this.walk)return this.walk.poses[i];
+   if(s.chainWait?.[i])return chainWalk(s,t,i,p,s.pos[i]);
    if(s.back)return mix(p,s.pos[i],wingProgress(t,1));
    if(s.kind==='tower')return towerActor(s,this.steps[this.idx+1],this.beat,t,i,p,approach);
    if(s.lines)return approach(p,s.pos[i],bladeSpeed*Math.max(0,t-this.guideSince-.07));
@@ -191,6 +203,19 @@ export class Encounter{
   }
  }
  advance(seconds){
+  // Wall time, independent of the selected playback speed. Do not roll
+  // assignments, advance debuffs or consume a retry until the pull fires.
+  if(this.countdown){
+   const used=Math.min(this.countdown,Math.max(0,seconds));
+   this.countdown-=used;
+   if(this.countdown>1e-9)return;
+   this.countdown=0;
+   seconds-=used;
+   const fresh=this.state==='ready'||this.state==='done';
+   this.command(this.owner,{type:'start',round:this.round});
+   // Replace only the generic preparation, never the actual P5 cast.
+   if(fresh&&this.step.tick!==0)this.lead=0;
+  }
   let budget=Math.min(1,Math.max(0,seconds))*this.rate;
   while(this.active&&budget>1e-9){
    const s=this.step;
@@ -270,7 +295,7 @@ export class Encounter{
   const a=this.players.get(id);
   return {type:'view',at,links,round:this.round,mode:this.mode,fullAttempt:this.fullAttempt,jobs:this.jobs,
    idx:this.idx,lbUsed:this.lbUsed,facing:this.facing,soloMark:this.step.soloMark,elapsed:this.elapsed,beat:this.beat,
-   rate:this.rate,lead:this.lead,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
+   rate:this.rate,lead:this.lead,countdown:this.countdown,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
    roster:this.roster,taken:[...this.marks.taken],failure:this.failure,repeatPattern:this.repeatPattern,
    downs:[...this.players.values()].filter(p=>p.damage).map(p=>p.role),
    me:a.role,guard:remaining(a.casts,'guard',this.clock)>0,casts:a.casts,damage:a.damage,

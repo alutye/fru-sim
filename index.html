@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
 <meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
-<link rel="stylesheet" href="./style.css?v=48">
+<link rel="stylesheet" href="./style.css?v=52">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -99,6 +99,9 @@
     <span id="returnClock" role="timer"><img src="./status/rewind.png" alt="" width="22" height="21"><span id="returnLabel">リターン</span> <b id="returnSec"></b> 秒</span>
    </div>
    <div id="float" hidden></div>
+   <div id="pullClock" role="timer" aria-live="polite" hidden>
+    <span>開始まで</span><strong id="pullNumber"></strong>
+   </div>
   </div>
   <div class="actionStrip">
    <div class="keyGuide">
@@ -142,6 +145,10 @@
   <div id="list"></div>
  </section>
  <div class="actions">
+  <div id="pullControls" hidden>
+   <label><input id="pullSeconds" type="number" min="1" max="60" step="1" value="10" required inputmode="numeric" aria-label="カウント秒数"><span>秒</span></label>
+   <button id="pullToggle" class="fine"><i data-icon="clock"></i><span>カウント開始</span></button>
+  </div>
   <button id="go" class="primary"></button>
   <button id="reset" class="fine" aria-label="最初からやり直す" title="最初からやり直す"><i data-icon="reset"></i></button>
  </div>
@@ -152,5 +159,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=51"></script>
+<script type="module" src="./app.js?v=52"></script>
 </body></html>

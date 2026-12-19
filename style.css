@@ -900,3 +900,25 @@ html:lang(en) .assignment{font-size:.72rem}
  html:lang(en) .prefbody .realPref,html:lang(en) .prefbody #guidePref{grid-column:1/-1}
  html:lang(en) .prefbody{grid-template-columns:1fr}
 }
+
+/* Host controls share the start area. The clock stays pinned to the board. */
+.actions:has(#pullControls:not([hidden])){flex-wrap:wrap;row-gap:7px}
+#pullControls{display:flex;flex:0 0 100%;align-items:center;gap:7px;min-width:0}
+#pullControls[hidden],#pullClock[hidden]{display:none}
+#pullControls label{display:flex;align-items:center;gap:5px;color:var(--dim);font-size:.83rem}
+#pullSeconds{width:60px;height:35px;border:1px solid var(--line);border-radius:8px;background:#09182b;color:var(--fg);font:600 .95rem Arial,sans-serif;text-align:center;padding:0 3px}
+#pullSeconds:focus{outline:2px solid var(--mint)}
+#pullToggle{height:35px;padding:0 6px;gap:6px;flex:1;white-space:nowrap;letter-spacing:0;font-size:.9rem;border-radius:8px;color:var(--gold);border-color:#e8bd6855;background:#44352766}
+#pullToggle:hover{background:#79532c73}
+#pullToggle.cancel{color:#ffb09d;border-color:#ff907766;background:#542f36a1}
+#pullClock{position:absolute;top:47%;left:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;pointer-events:none;z-index:5;font-weight:700;color:#ffe6ab;line-height:1.1;text-shadow:0 2px 5px #090a20,0 0 16px #080618}
+#pullClock:before{content:"";position:absolute;inset:-30% -60%;background:radial-gradient(ellipse,#080f28ed,#0a142ba6 37%,transparent 70%);z-index:-1}
+#pullClock span{font-size:clamp(14px,3.1cqw,21px);letter-spacing:.12em;white-space:nowrap}
+#pullClock strong{font:bold clamp(64px,17cqw,124px)/1.1 Georgia,serif;color:#fff4d6;text-shadow:0 0 3px #37220b,0 3px 3px #351e09,0 0 18px #ecaa42aa}
+#pullClock.soon strong{color:#ffbe93;text-shadow:0 0 4px #351412,0 3px 4px #351412,0 0 20px #ff663fbb}
+@media(max-width:460px){
+ #pullSeconds{width:42px;height:32px;font-size:.83rem}
+ #pullControls,#pullControls label{gap:3px}
+ #pullToggle{height:32px;gap:2px;font-size:.76rem;padding:0 3px}
+ #pullToggle i{display:none}
+}
