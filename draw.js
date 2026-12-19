@@ -1,9 +1,10 @@
 import {hallowed} from './hallowed.js?v=33';
-import {turn} from './camera.js?v=31';
-import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=42';
-import {marking,orbVisible,wingIndex} from './practice.js?v=42';
+import {turn} from './camera.js?v=43';
+import {fixedWindow,guideYaw} from './p5.js?v=43';
+import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=43';
+import {marking,orbVisible,wingIndex} from './practice.js?v=43';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=42';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=43';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -615,6 +616,18 @@ function flightTrace(path,point,t){
 const signals=document.getElementById('exaDir');
 let lastSignal='';
 function updateSignals({s,q,camera,preparing,show}){
+ if(!preparing&&show&&fixedWindow(s,q)){
+   const delta=guideYaw(s)-(camera?.yaw||0);
+   const degrees=Math.round(Math.atan2(Math.sin(delta),Math.cos(delta))*180/Math.PI);
+   const turn=degrees>0?'右':'左';
+   const aligned=Math.abs(degrees)<=4;
+   const label=aligned?(s.first>0?'右始動':'左始動')+'　'+['待機','待機',s.first>0?'↗ 右上':'↖ 左上','↓ 下',s.first>0?'↖ 左上':'↗ 右上',s.first>0?'→ 右':'← 左',s.first>0?'↙ 左下':'↘ 右下','もう1発待機'][s.tick]:
+    '視点を'+turn+'へ '+Math.abs(degrees)+'°';
+   if(lastSignal!==label){
+     signals.textContent=label;signals.hidden=false;lastSignal=label;
+   }
+   return;
+ }
  const active=preparing||!show?[]:incoming(s,q);
  if(!active.length){
    if(lastSignal){signals.hidden=true;lastSignal=''}

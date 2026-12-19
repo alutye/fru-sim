@@ -1,17 +1,17 @@
-import {enemyCasts} from './enemy-casts.js?v=42';
+import {enemyCasts} from './enemy-casts.js?v=43';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=39';
 import {editBindings} from './key-settings.js?v=39';
 import {padReader} from './gamepad.js?v=39';
-import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=36';
-import {lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty} from './p5.js?v=42';
+import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
+import {lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=43';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks,arenaRadius} from './drill.js?v=42';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks,arenaRadius} from './drill.js?v=43';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=42';
+import {resize,render,setJobIcons} from './draw.js?v=43';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=42';
+import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=43';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
 const $=s=>document.querySelector(s);
 const icons={
@@ -110,7 +110,24 @@ function showBindings(){
  $('#reset').title='最初から（'+key('restart')+'）／ 同じ配置でやり直す（Shift＋'+key('restart')+'）';
  game.setAttribute('aria-label','練習盤面。左ドラッグで視点、右ドラッグで向きと視点を回転。左右同時押しで前進。'+directions.map(key).join('・')+' または左スティックで移動、'+key('reset')+'で北に戻す');
 }
-let mode=new URLSearchParams(location.search).get('phase')==='5'?'p5':'song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data);
+// Each screen can learn a different route in the same room. Never attach this
+// preference to the encounter draw, guest inputs, or the host's hit checks.
+const routeChoice=$('#bladeGuide'),lockChoice=$('#bladeLock'),routeKey='fru-exa-guide-v1';
+let bladeMethod=bladeMethods[0],guideSince=0;
+try{
+ const stored=JSON.parse(localStorage.getItem(routeKey));
+ if(bladeMethods.includes(stored?.method))bladeMethod=stored.method;
+ lockChoice.checked=stored?.auto!==false;
+}catch{}
+routeChoice.value=bladeMethod;
+function saveGuide(){
+ try{localStorage.setItem(routeKey,JSON.stringify({method:bladeMethod,auto:lockChoice.checked}))}catch{}
+}
+function syncBladeView(){
+ const active=!lead&&s.method==='fixed'&&fixedWindow(s,elapsed/s.sec);
+ camera.lockYaw(active&&lockChoice.checked?guideYaw(s):null);
+}
+let mode=new URLSearchParams(location.search).get('phase')==='5'?'p5':'song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data,bladeMethod);
 let practiceStart=0,lastP4='song';
 let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,guide=true,sound=false,guard=false,demo=false;
 let counters=[],lbUsed=-1;
@@ -197,7 +214,7 @@ function ready(at=0,run=false,keep=false){
  resetMotion();lbUsed=-1;idx=at;s=checkpoint;elapsed=0;beat=0;guard=s.id==='wings';tock=-1;
  flight=null;failure=null;stageBase=0;casts=freshCasts(guard);
  lead=run?0:s.tick===0?bladeCast:(at===0||s.id==='chain'||s.id==='clocks')?leadSeconds:0;
- stackParty=null;
+ stackParty=null;guideSince=0;
  repeatPattern=keep;
  facing=null;
  if(s.lines&&!run)faceParty(steps,s.round,null);
@@ -241,7 +258,7 @@ function runMouse(next){
 }
 function newSet(msg,roll=true,keep=false){
  if(roll)data=generate(opts,me);
- steps=build(mode,data);resetRun();ready(0,false,keep);
+ steps=build(mode,data,bladeMethod);resetRun();ready(0,false,keep);
  if(msg)toast(msg)
 }
 function startAttempt(){
@@ -249,7 +266,7 @@ function startAttempt(){
  // keeps the visible assignment, just like retrying a missed checkpoint.
  if(lead&&!repeatPattern){
    data=generate(opts,me);
-   steps=build(mode,data);resetRun();ready(idx);
+   steps=build(mode,data,bladeMethod);resetRun();ready(idx);
  }
  last=performance.now();state='run';update();ping(560);
 }
@@ -337,6 +354,7 @@ function showEnemyCasts(){
  });
 }
 function clockText(){
+ syncBladeView();
  const now=skillTime();
  actionDisplay('sprint',$('#sprint'),now);
  const ready=actionDisplay('guard',$('#protect'),now)&&state==='run'&&canProtect(s,elapsed);
@@ -500,8 +518,12 @@ function neutral(){
 const protectName=()=>guardName(jobs[me]);
 function hint(){
  if(lead){
-   if(s.p5&&state!=='ready')return '詠唱完了で白線が出ます。王冠の形と最初に光る2本を確認します。';
-   if(s.p5)return (repeatPattern?'同じ配置で開始。':'開始時に配置を抽選。')+'王冠の形と、最初に光る2本を確認します。';
+   if(s.p5){
+     const draw=state!=='ready'?'':repeatPattern?'同じ配置で開始。':'開始時に配置を抽選。';
+     if(!guide&&!demo)return draw+'白線の位置と最初に光る2本を確認します。';
+     if(bladeMethod==='fixed')return draw+(lockChoice.checked?'最初の2本が光ると視点を自動で合わせます。十字の4区画を使います。':'縦の線が左右どちらか、斜めの線が奥になるように視点を合わせます。');
+     return draw+(bladeMethod==='idyll'?'次の2本の矢印が進む方向を見て、待機位置を先読みします。':'床が光ったら交点のひし形に入り、広い角度の方へ下がります。');
+   }
    const what=s.id==='chain'?'線とウォタガ':s.id==='clocks'?'デバフと攻撃番号':'最初の誘導位置';
    if(state==='ready')return (repeatPattern?'同じ配置で開始します。':'開始時に担当を抽選します。')+'2秒後に'+what+'が表示されます。';
    return 'まもなく'+what+'が表示されます。';
@@ -559,6 +581,8 @@ function update(){
  const protectTitle=protectName()+' ['+shortcut('guard')+']';
  $('#protect').setAttribute('aria-label',protectTitle);
  $('#guide').setAttribute('aria-checked',guide);
+ $('#bladePref').hidden=!s.p5;
+ $('#lockPref').hidden=!s.p5||bladeMethod!=='fixed';
  $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>['cardinal','blade','source','firstTower','wing','secondTower'].includes(k)===!!s.p5&&opts[k]!==defaults[k])?'条件を変更':'パターン設定';
  members();timeline();clockText();roomControls();
 }
@@ -641,7 +665,7 @@ function judge(){
    s=akhMorn(s.tank+1,initial[anchor]);
    s.initial=initial;
  }
- stackParty=null;
+ stackParty=null;guideSince=0;
  if(s.tick===0){
    // Keep the action clock continuous while the next round casts.
    lead=bladeCast;stageBase+=lead;
@@ -721,7 +745,7 @@ function controller(now){
    document.querySelector('[data-mode="'+next+'"]').click();
  }else if(pad.retry&&!visitor()){
    const start=practiceStart;
-   steps=build(mode,data);resetRun();ready(start,false,true);
+   steps=build(mode,data,bladeMethod);resetRun();ready(start,false,true);
    toast('同じ配置でやり直し');
  }else if(pad.go&&(state!=='run'||!rate&&!flight&&!lead&&!awaitingParty))action();
  if(pad.lb)activateLB();
@@ -748,7 +772,7 @@ function movement(dt){
 function tween(start,end,t,i){
  if(s.lines){
    // Start on the flash, with the same speed cap as player movement.
-   const budget=Math.max(0,t*s.sec-.07);
+   const budget=Math.max(0,t*s.sec-guideSince-.07);
    return approach(start,end,bladeSpeed*budget);
  }
  let f=Math.min(1,Math.max(0,(t-.105-(i%3)*.018)/.59));
@@ -894,6 +918,21 @@ fieldChoice.onchange=()=>{
  try{localStorage.setItem(fieldKey,fieldChoice.value)}catch{}
  members();clockText();
 };
+routeChoice.onchange=()=>{
+ routeChoice.blur();
+ if(!bladeMethods.includes(routeChoice.value))return;
+ bladeMethod=routeChoice.value;
+ // Start the next walk at the displayed positions even when switching
+ // while paused. A route change never changes a human's position or time.
+ if(!visitor()&&s.kind==='blade'){
+   botStart=lastPoses.map(p=>[...p]);
+   if(demo)origin=[...live];
+   guideSince=elapsed;
+ }
+ setBladeGuide(steps,bladeMethod);
+ saveGuide();update();
+};
+lockChoice.onchange=()=>{lockChoice.blur();saveGuide();update()};
 $('#guide').onclick=()=>{guide=!guide;update()};
 $('#sound').onclick=()=>{
  sound=!sound;let b=$('#sound');b.innerHTML=icon(sound?'sound':'mute');b.title=sound?'効果音をオフ':'効果音をオン';b.setAttribute('aria-label',b.title);ping(680,.17)
@@ -988,14 +1027,18 @@ $('#help').onclick=()=>{
  <p>再生速度を「手動」にすると制限時間がなくなり、${key('go')} で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
  <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋${key('restart')} では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
  <h3>P5　最終フェーズ</h3>
- <p>ぬけまる式の配置を基にした位置取り練習です。タイムライン上部から周回とギミックを選べます。攻撃範囲・判定間隔・LBの受付時間は目安です。アク・モーン詠唱開始時のMT位置で正面を固定します。星霊の剣では正面は南です。</p>
+ <p>エクサの避け方は「練習設定」で選べます。タイムライン上部から周回とギミックを選べます。攻撃範囲・判定間隔・LBの受付時間は目安です。アク・モーン詠唱開始時のMT位置で正面を固定します。星霊の剣では正面は南です。</p>
  <p><strong>光塵の剣</strong>　6本の線は基準点から10m。1本から内外に光と闇が幅5mずつ進みます。6秒詠唱の完了を0秒とし、4.1秒・8.1秒・12.1秒に予兆が出ます。各組は7秒後に着弾し、以後2秒おきに5m進みます。ガイドをオフにすると各組の初弾だけ予兆が出ます。水色の目標点と円は残ります。</p>
+ <p><strong>エクサの避け方</strong>　選択はこのブラウザに保存されます。ルームでは各自の画面に選んだガイドが表示され、NPCはホストの方式で動きます。どの方式も被弾判定と発動順は共通です。</p>
+ <p><strong>ぬけまる式</strong>　2発目が光ったひし形の中央に入り、次の組が着弾したら広く開いた側に少し下がります。</p>
+ <p><strong>イディル式</strong>　交点に入ったら次の矢印に注目。金の点線の円で示す次の待機位置を確認し、水色に変わったら移動します。</p>
+ <p><strong>視点固定式</strong>　最初の予兆で視点を合わせ、斜め・下・斜め・横・斜めの順で移動。右始動は左下から、左始動は右下から。自動固定を解除すると手動で視点合わせを練習できます。固定は頭割りへの移動時に解除されます。</p>
  <p><strong>動き出す合図</strong>　各組の2発目が着弾した瞬間（13.1秒・17.1秒・21.1秒）に、光った交点へ入ります。3組目に入ったらもう1発待ち、25.1秒の着弾でボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4。約27秒で頭割りと帯がほぼ同時に来ます。その後も外周に注意してください。</p>
  <p>光塵の剣の移動速度は毎秒6m。スプリント中は移動速度が1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。中心から7mの基準点、32通りの組み合わせ、光と闇の配色、判定時刻は攻略資料に基づく練習用の設定です。実戦での通信遅延や耐性低下は再現していません。</p>
  <p><strong>パラダイスリゲインド</strong>　第1塔を6時に見ます。光先は右待機、闇先は左待機。ヒラは1塔目、D1・D2は待機側の逆、D3・D4は待機側の塔へ。扇はMTからSTへ交代。扇担当以外の最遠に光、最近に闇の線が付きます。</p>
  <p><strong>星霊の剣</strong>　左下と右下の直線頭割りはタンク、近接、遠隔、ヒーラーの順で先頭に。残留範囲を避け、先頭で受けた人だけが次から反対の列へ移ります。</p>
  <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。右下のLB3ボタンが光ったら、クリックか ${key('lb')} キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後に${key('go')}で判定します。</p>
- <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a>　<a href="https://github.com/awgil/ffxiv_bossmod/blob/1391bc42/BossMod/Modules/Dawntrail/Ultimate/FRU/FRUStates.cs#L2797" target="_blank" rel="noopener noreferrer">詠唱と着弾間隔</a></p>
+ <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/8564933/blog/5520620/" target="_blank" rel="noopener noreferrer">避け方の比較</a>　<a href="https://kanatan.info/archives/38622654.html" target="_blank" rel="noopener noreferrer">イディル式</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/36478083/blog/5524151/" target="_blank" rel="noopener noreferrer">視点固定式</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a>　<a href="https://github.com/awgil/ffxiv_bossmod/blob/1391bc42/BossMod/Modules/Dawntrail/Ultimate/FRU/FRUStates.cs#L2797" target="_blank" rel="noopener noreferrer">詠唱と着弾間隔</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
  <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
@@ -1201,7 +1244,7 @@ function applyView(m){
  if(fresh){
    if(!m.data)return;
    let next;
-   try{next=build(m.mode,m.data)}catch{return}
+   try{next=build(m.mode,m.data,bladeMethod)}catch{return}
    if(!next[m.idx])return;
    mode=m.mode;data=m.data;steps=next;round=m.round;
  }
@@ -1368,7 +1411,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=42':'')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=43':'')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

@@ -42,10 +42,80 @@ function layoutParty(aim,stack){
    return [aim[i][0]+r*Math.cos(phi),aim[i][1]+r*Math.sin(phi)];
  });
 }
-export function buildBlades({cardinal,first,source=0}){
+// Guides share the same six seams, hit times and facing snapshot. Coordinates
+// below use a local right-first frame: the first pair comes from E and NE.
+// Mirroring the camera frame turns that into W and NW for left-first layouts.
+export const bladeMethods=['nukemaru','idyll','fixed'];
+const h=bladeWidth/2,corner=h*Math.tan(PI/8);
+// Keep the tank towards the inner corner at cast start and take the last
+// crossing a little closer to the reference point to leave room for the split.
+const mtOffset=[-8,-7.5];
+const routePoints={
+ // Cross the centre of the diamond, then back into the open 135° sector.
+ nukemaru:[[-h,corner],[h,-corner],[corner,h],[-corner,-h],[h,-corner],[-11,11*Math.tan(PI/8)]],
+ // Enter off-centre, then take a short step beyond the next pair's second hit.
+ idyll:[[-9,12],[14,-2],[14,10],[-2,-14],[10,-14],[-12,2]],
+ // Cross diagonally, back, diagonally, across, diagonally to the start.
+ fixed:[[-8,7.5],[8,-7.5],[8,7.5],mtOffset,[8,-7.5],[-8,7.5]]
+};
+function routePoint(s,x,y){
+ const v=turn([x,s.first*y],s.source*PI/2);
+ return [s.base[0]+v[0],s.base[1]+v[1]];
+}
+export const guideYaw=s=>((s.source+(s.first<0?2:0))%4)*PI/2;
+export const fixedWindow=(s,q)=>s?.method==='fixed'&&s.tick<=7&&
+  bladeClock(s,q)>=bladeTimes[0]-warningSeconds-1e-8;
+function routeNote(s,i){
+ const {tick,first,cardinal,method}=s;
+ const place=mark[cardinal]+'側',pair=Math.floor(tick/2)+1;
+ const mt=tick===4&&i===0?' 詠唱開始で正面が決まります。':'';
+ if(tick===7)return 'もう1発待ちます。次の着弾でボスを見て左右に分かれます。';
+ if(method==='fixed'){
+   const right=first>0;
+   const start=right?'左下':'右下',side=right?'右':'左',opp=right?'左':'右';
+   return [
+     place+'で視点を合わせ、十字の'+start+'で待機。'+side+'始動です。',
+     start+'で待機。次の着弾で斜めに移動します。',
+     '斜めに'+side+'上へ。十字を越えたところで止まります。',
+     '真下に移動して'+side+'下へ。カメラはそのまま。',
+     '斜めに'+opp+'上へ。'+mt,
+     side+'へ横移動。上側のまま十字を越えます。',
+     '斜めに'+start+'へ。最初の待機位置に戻ります。'
+   ][tick];
+ }
+ if(method==='idyll'){
+   if(tick===0)return place+'へ。最初に光る2本の矢印を見て、帯が2回進んだ先で待機。';
+   if(tick===1)return '矢印の進む先で待機。次の着弾で交点に入ります。';
+   if(tick===6)return '3組目の交点へ。次の予兆はありません。ボスの正面を確認。';
+   return tick%2===0?'交点へ。次の矢印を見て、金の点線で示す待機位置を確認。'+mt:
+    pair+'組目の矢印に沿って少し下がります。次の着弾で交点へ。';
+ }
+ if(tick===0)return place+'の広い場所へ。最初の2本が交わる位置を確認します。';
+ if(tick===1)return '1組目の初弾。次の着弾で光ったひし形に入ります。';
+ if(tick===6)return '3組目のひし形へ。ボスの正面を確認します。';
+ return tick%2===0?(mt?'光ったひし形の内角寄りへ。'+mt:'光ったひし形の中央へ。次の帯が作る広い角度を探します。'):
+  pair+'組目が着弾。広く開いた側へ少し下がり、次の着弾を待ちます。';
+}
+// Only the demonstration, destination and explanatory text change. Callers
+// can switch routes during a pull without replacing the encounter or its clock.
+export function setBladeGuide(list,method){
+ if(!bladeMethods.includes(method))method=bladeMethods[0];
+ const route=routePoints[method];
+ for(const s of list){
+   if(s.kind!=='blade')continue;
+   s.method=method;
+   const index=Math.min(5,Math.max(0,s.tick-1));
+   const target=routePoint(s,...route[index]);
+   const mt=s.tick===4?routePoint(s,...mtOffset):null;
+   s.aim=group(i=>i===0&&mt?mt:target);
+   s.pos=layoutParty(s.aim,false);
+   if(mt)s.pos[0]=mt;
+   s.preview=method==='idyll'&&(s.tick===2||s.tick===4)?routePoint(s,...route[index+1]):null;
+   s.guide=i=>routeNote(s,i);
+ }
+}
+export function buildBlades({cardinal,first,source=0},method){
  const ref=turn([0,35],cardinal*PI/2);
- const relative=(x,y)=>turn([x,first*y],source*PI/2);
- const world=(x,y)=>relative(x,y).map((v,k)=>v+ref[k]);
  // 'source' is independent of the cardinal base. The second axis of
  // every pair sits one eighth-turn from the first one.
  const lines=Array.from({length:6},(_,index)=>{
@@ -53,43 +123,25 @@ export function buildBlades({cardinal,first,source=0}){
    const n=[Math.cos(a),Math.sin(a)],d=50+ref[0]*n[0]+ref[1]*n[1];
    return {index,pair,n,d,light:index%2===1,at:bladeTimes[2*pair]};
  });
- const wait=world(-8,9),a=world(15,6.2),b=world(6.2,-15),c=world(-15,-6.2);
- const mt=world(-5,-12);
+ const mt=routePoint({base:ref,first,source},...mtOffset);
  const angle=Math.atan2(-mt[0],mt[1]);
- const direction=first>0?'反時計回り':'時計回り',edge=first>0?'右':'左';
- const start=['東','南','西','北'][source];
- const notes=[
-   mark[cardinal]+'側の基準点へ。'+start+'から始まる2本の反対側で待ちます。',
-   '1組目の初弾。まだ動かず、次の着弾が合図です。',
-   '今、1組目の2発目に入ります。交点を正面に見て'+edge+'半分へ。',
-   '2組目の初弾。基準点の手前で次の着弾を待ちます。',
-   '今、'+direction+'に90°。2組目の交点の'+edge+'半分へ。',
-   '3組目の初弾。基準点の手前で次の着弾を待ちます。',
-   '今、3組目の交点へ。ボスの正面を確認します。',
-   'ここでもう1発待ちます。次の着弾を合図に左右へ分かれます。'
- ];
- const routes=[wait,wait,a,a,b,b,c,c],bases=stackBases(angle);
+ const direction=first>0?'反時計回り':'時計回り';
+ const bases=stackBases(angle);
  const steps=[];
  for(const [tick,at] of bladeTimes.entries()){
    const stack=tick===8,tail=tick>8;
    // Resolving the stack does not cancel the advancing exalines.
    const strips=lines.flatMap(line=>bandsAt(line,tick-2*line.pair));
-   const aim=group(i=>{
-     if(tail)return [0,0];
-     if(stack)return bases[i%2];
-     if(tick===4&&i===0)return mt;
-     return routes[tick];
-   });
-   const pos=layoutParty(aim,stack);
-   if(tick===4)pos[0]=mt;
+   const aim=stack||tail?group(i=>stack?bases[i%2]:[0,0]):null;
+   const pos=aim?layoutParty(aim,stack):null;
    const previous=steps.at(-1)?.strips||[];
-   const info={kind:stack?'stack':tail?'tail':'blade',base:ref,nominal:angle,angle,lines,at,strips,previous,tick,first,source,aim,bases,radius:stack?11:5.9};
-   const guide=i=>tail?(strips.length?'外周に帯が残っています。中央寄りで次の攻撃に備えます。':'帯は通過しました。中央で次の攻撃に備えます。'):
-     stack?'今、ボスを見て'+(i%2?'右のST':'左のMT')+'組で4人頭割り。残る帯にも注意。':
-     tick===4&&i===0?'今、2組目の交点へ。アク・モーン詠唱開始時にボスの向きが固定されます。':notes[tick];
+   const info={kind:stack?'stack':tail?'tail':'blade',base:ref,nominal:angle,angle,lines,at,strips,previous,tick,first,source,cardinal,aim,bases,radius:stack?11:5.9};
+   const guide=tail?()=>(strips.length?'外周に帯が残っています。中央寄りで次の攻撃に備えます。':'帯は通過しました。中央で次の攻撃に備えます。'):
+     i=>'今、ボスを見て'+(i%2?'右のST':'左のMT')+'組で4人頭割り。残る帯にも注意。';
    const badge=i=>tail?(strips.length?'外周注意':'待機'):stack?(i%2?'右・ST組':'左・MT組'):mark[cardinal]+'基準・'+direction;
    steps.push({...info,sec:tick?2:at,pos,guide,badge});
  }
+ setBladeGuide(steps,method);
  return steps;
 }
 // Use the actual main tank's facing once as the stack cast starts.
@@ -168,7 +220,7 @@ export function finalError(s,p,i,group){
  return formation(s,p,i,party);
 }
 export const lbOpen=(s,q)=>!!s.lb&&q>=s.lb.min&&q<=s.lb.max;
-export function buildFinal(patterns){
+export function buildFinal(patterns,method){
  const list=[];
  function add(label,sec,pos,guide,badge,info){
    list.push({id:'p5-'+list.length,p5:true,round:loop+1,label,sec,pos,aim:pos,guide,badge,radius:10,...info});
@@ -176,8 +228,8 @@ export function buildFinal(patterns){
  let loop=0;
  for(;loop<3;loop++){
    const {tower,wing,second}=patterns[loop];
-   const labels=['光塵の剣 '+(loop+1),'エクサ ① 待機','エクサ ① 移動','エクサ ② 待機','エクサ ② 移動','エクサ ③ 待機','エクサ ③ 移動','エクサ ③ もう1発待機','アク・モーン '+(loop+1)];
-   for(const {sec,pos,guide,badge,...info} of buildBlades(patterns[loop])){
+   const labels=['光塵の剣 '+(loop+1),'エクサ ① 待機','エクサ ① 移動','エクサ ② 退避','エクサ ② 移動','エクサ ③ 退避','エクサ ③ 移動','エクサ ③ もう1発待機','アク・モーン '+(loop+1)];
+   for(const {sec,pos,guide,badge,...info} of buildBlades(patterns[loop],method)){
      const label=labels[info.tick]??(info.strips.length?'外周の残り帯':'次の攻撃に備える');
      add(label,sec,pos,guide,badge,info);
    }

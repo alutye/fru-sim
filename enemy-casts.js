@@ -1,4 +1,4 @@
-import {bladeClock,bladeCast,akhStart,akhEnd} from './p5.js?v=42';
+import {bladeClock,bladeCast,akhStart,akhEnd} from './p5.js?v=43';
 
 // The drill omits downtime. Use its clock, not wall time or a second timer.
 // Cast order and delays before impacts are based on the P4/P5 timeline at

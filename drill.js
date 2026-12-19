@@ -1,4 +1,4 @@
-import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=42';
+import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=43';
 import {bindTimers} from './effects.js?v=14';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
@@ -230,8 +230,8 @@ export function akhMorn(num,anchor){
  return makeStep('akh'+num,'アク・モーン '+(first?'Ⅰ':'Ⅱ'),4.5,pos,guide,15,
    {aim,tank,soloMark,groupMark,soloSpot,groupSpot,stackCenters:[solo,party]});
 }
-export function build(mode,caseData){
- if(mode==='p5')return buildFinal(caseData.p5);
+export function build(mode,caseData,method){
+ if(mode==='p5')return buildFinal(caseData.p5,method);
  const list=[],{l,c}=caseData;
  const add=(...a)=>list.push(makeStep(...a));
  const slot=i=>l.towers.includes(i)?l.towers.indexOf(i):l.fans.indexOf(i);

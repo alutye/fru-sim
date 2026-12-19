@@ -1,4 +1,4 @@
-import {bladeClock,akhStart,akhHit,bandsAt,stackRadius,cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=42';
+import {bladeWidth,guideYaw,fixedWindow,bladeClock,akhStart,akhHit,bandsAt,stackRadius,cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=43';
 const pi=Math.PI,o=[0,0],gold='#ffdb86',purple='#c89aff';
 export function finalFloor({g,rad,gradient,circle,line,star,poly}){
  // Original radial design. Field coordinates and waymarks are shared with P4.
@@ -50,7 +50,47 @@ export function forecastBands(s,q,show){
  if(q>=1)return s.strips;
  return show?s.strips.filter(b=>b.age>0):[];
 }
-export function finalHazards({s,q,poses,show},tools){
+// The gold dashed marker is a preview. The solid cyan destination is the
+// only current recommendation. Both use the same route as demonstration.
+function routeOverlay(s,q,me,{g,poly,line,circle,rad}){
+ if(s.kind!=='blade'||s.tick===7)return;
+ const [cx,cy]=s.base,w=bladeWidth;
+ g.save();g.translate(cx,cy);
+ if(s.method==='fixed'&&fixedWindow(s,q)){
+   g.rotate(guideYaw(s));
+   const [x,y]=s.aim[me??0],a=guideYaw(s);
+   const sx=Math.sign((x-cx)*Math.cos(a)+(y-cy)*Math.sin(a));
+   const sy=Math.sign((y-cy)*Math.cos(a)-(x-cx)*Math.sin(a));
+   const dx=15*sx,dy=15*sy;
+   poly([[0,0],[dx,0],[dx,dy],[0,dy]],'#61fcea27','#9dfcf5be',.45);
+   for(const [x,y] of [[18,0],[0,18]]){
+     line([-x,-y],[x,y],'#051429ce',1.45);
+     line([-x,-y],[x,y],'#fff2b3',.56);
+   }
+ }else if(s.method==='idyll'&&s.preview){
+   const point=[s.preview[0]-cx,s.preview[1]-cy];
+   g.setLineDash([2,1.3]);
+   circle(point,4.2,'#d6991330','#211a0c',1.7);
+   circle(point,4.2,null,'#ffd76a',.88);
+ }else if(s.method==='nukemaru'&&s.tick>0){
+   // Odd beats: the sector opposite both inward fronts. Even beats: the
+   // intersection of the two second sweeps that have just resolved.
+   const j=2*Math.floor((s.tick-1)/2),[a,b]=s.lines[j].n,[c,d]=s.lines[j+1].n;
+   if(s.tick%2){
+     const mid=Math.atan2(-b-d,-a-c),r=3*pi/8;
+     const points=Array.from({length:25},(_,i)=>rad(19,mid-r+i*r/12));
+     poly([o,...points],'#5ee9d327','#b1ffedb0',.42);
+   }else{
+     const det=a*d-b*c;
+     const vertex=(u,v)=>[(d*u-b*v)/det,(a*v-c*u)/det];
+     const rhombus=[o,vertex(w,0),vertex(w,w),vertex(0,w)];
+     poly(rhombus,'#7ffae21c','#102132bc',1.1);
+     poly(rhombus,null,'#9bf9dec9',.48);
+   }
+ }
+ g.restore();
+}
+export function finalHazards({s,q,me,poses,show},tools){
  const {g,circle,poly,text,line,glow,unglow,waterStack,rad}=tools;
  const elapsed=q*s.sec;
  const pulse=.5+.5*Math.sin(q*pi*6);
@@ -127,6 +167,7 @@ export function finalHazards({s,q,poses,show},tools){
    if(elapsed<.32)for(const b of s.previous)band(b,'flash');
    for(const b of alerts)if(b.pair*2===s.tick)band(b,'omen');
    if(show&&s.tick<7){
+     routeOverlay(s,q,me,tools);
      const [x,y]=s.base;
      circle(s.base,1.85,'#0c1725','#fdf1b2',.48);
      line([x-3,y],[x+3,y],'#fdf1b2',.32);line([x,y-3],[x,y+3],'#fdf1b2',.32);

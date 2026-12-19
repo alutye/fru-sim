@@ -5,7 +5,7 @@ export function turn(x,y,yaw){
  return [x*c-y*s,x*s+y*c];
 }
 export function viewport(){
- let yaw=0,zoom=1,center=[0,0];
+ let yaw=0,zoom=1,center=[0,0],lock=null;
  const dir=(x,y)=>turn(x,y,yaw);
  const project=([x,y])=>turn(x-center[0],y-center[1],-yaw).map(v=>v*zoom);
  const pick=([x,y])=>dir(x/zoom,y/zoom).map((v,i)=>v+center[i]);
@@ -14,16 +14,20 @@ export function viewport(){
    const d=Math.hypot(...center);
    if(d>100)center=center.map(x=>x*100/d);
  }
- function spin(delta){yaw=(yaw+delta)%(2*Math.PI)}
+ function spin(delta){if(lock===null)yaw=(yaw+delta)%(2*Math.PI)}
+ function lockYaw(angle){
+   lock=Number.isFinite(angle)?angle:null;
+   if(lock!==null)yaw=lock;
+ }
  function scale(mult,point=[0,0]){
    const fixed=pick(point);
    zoom=clamp(zoom*mult,.8,3.5);
    anchor(fixed,point);
  }
  function pan(dx,dy){anchor(center,[dx,dy])}
- function reset(){yaw=0;zoom=1;center=[0,0]}
+ function reset(){yaw=lock??0;zoom=1;center=[0,0]}
  return {get yaw(){return yaw},get zoom(){return zoom},get center(){return center},
-   dir,project,pick,spin,scale,pan,reset,anchor};
+   dir,project,pick,spin,scale,pan,reset,anchor,lockYaw};
 }
 const mouseKey='fru-mouse-v1';
 export const sensitivitySteps=[50,75,100,125,150,200];
@@ -159,7 +163,15 @@ export function createCamera(){
    window.addEventListener('blur',clear);
    document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
  }
- let prev;
+ let prev,lockedYaw=null;
+ function lockYaw(angle){
+   if(lockedYaw===angle)return;
+   lockedYaw=angle;view.lockYaw(angle);
+   if(angle!==null){
+     heading=angle;
+     if(pointer?.basis!=null)pointer.basis=angle;
+   }
+ }
  function begin(player){
    if(prev!==view.yaw){prev=view.yaw;needle.style.transform='rotate('+(-prev)+'rad)'}
    if(player&&follow){
@@ -169,6 +181,6 @@ export function createCamera(){
    }
    return {yaw:view.yaw,zoom:view.zoom,center:view.center,heading};
  }
- return {view,begin,world,dir,controls,configure,reset,focus,get settings(){return settings},
+ return {view,begin,world,dir,controls,configure,reset,focus,lockYaw,get settings(){return settings},
    get dragging(){return !!pointer||!!gesture},get forward(){return turn(0,-1,heading)}};
 }
