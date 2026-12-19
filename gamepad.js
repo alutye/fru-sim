@@ -1,4 +1,4 @@
-import {defaults,chordBase,isChord} from './bindings.js?v=39';
+import {defaults,chordBase,isChord} from './bindings.js?v=45';
 // Gamepad API standard mapping. Digital actions fire on a rising edge.
 // Movement has a radial dead zone; diagonals never exceed full run speed.
 export function stick(x=0,y=0,dead=.19){
@@ -6,6 +6,11 @@ export function stick(x=0,y=0,dead=.19){
  if(!Number.isFinite(n)||n<=dead)return [0,0];
  const f=Math.min(1,(n-dead)/(.91-dead))/n;
  return [x*f,y*f];
+}
+// Use the same tab order as mouse navigation, including both P4 drills.
+export function nextPracticeTab(tabs,mode){
+ const i=tabs.findIndex(tab=>tab.dataset.mode===mode);
+ return tabs[i+1]??tabs[0];
 }
 export function padReader(){
  let active=-1,held=[],last=0;

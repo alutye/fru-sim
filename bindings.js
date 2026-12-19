@@ -2,7 +2,7 @@
 export const actions={
  up:'前進',left:'左へ移動',down:'後退',right:'右へ移動',
  guard:'アムレン・堅実魔',lb:'リミットブレイク',sprint:'スプリント',
- go:'開始・停止・手動判定',pause:'一時停止',restart:'最初から',retry:'同じ配置でやり直し',phase:'P4・P5 切替',
+ go:'開始・停止・手動判定',pause:'一時停止',restart:'最初から',retry:'同じ配置でやり直し',phase:'次の練習タブへ',
  turnLeft:'左に回転',turnRight:'右に回転',reset:'北向きに戻す',focus:'自分を中央に',
  zoomFar:'ズームアウト',zoomNear:'ズームイン'
 };

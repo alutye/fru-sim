@@ -1,4 +1,4 @@
-import {allowedPadButton,actions,defaults,groups,keyCode,keyName,padNames,propose,saveBindings} from './bindings.js?v=39';
+import {allowedPadButton,actions,defaults,groups,keyCode,keyName,padNames,propose,saveBindings} from './bindings.js?v=45';
 
 export function editBindings(dialog,modal,current,apply){
  const draft=structuredClone(current);

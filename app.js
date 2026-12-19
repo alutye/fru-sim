@@ -1,8 +1,8 @@
 import {enemyCasts} from './enemy-casts.js?v=43';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
-import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=39';
-import {editBindings} from './key-settings.js?v=39';
-import {padReader} from './gamepad.js?v=39';
+import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
+import {editBindings} from './key-settings.js?v=45';
+import {padReader,nextPracticeTab} from './gamepad.js?v=45';
 import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=43';
 import {installJobPins} from './pins.js?v=22';
@@ -79,10 +79,10 @@ function renderGuide(){
  cell(pad,'左','左スティックで移動');
  cell(pad,'右','右スティックの左右でカメラ回転');
  for(const id of ['go','pause','retry','phase']){
-   if(id==='phase')cell(keyboard,'上部タブ','上部のタブでP4・P5を切り替え');
+   if(id==='phase')cell(keyboard,'上部タブ','上部のタブで練習する場面を選択');
    else if(id==='retry')cell(keyboard,'Shift+'+key('restart'),key('restart')+' でリセット、Shift+'+key('restart')+' で同じ配置');
    else cell(keyboard,key(id),keyboardNames(id));
-   cell(pad,padCap(id),padKey(id));
+   cell(pad,padCap(id),padKey(id)+(id==='phase'?'　光と闇の竜詩 → 時間結晶 → P4通し → P5 → 光と闇の竜詩':''));
  }
 }
 let padHint;
@@ -139,7 +139,8 @@ try{
 function saveDisplay(){
  try{localStorage.setItem(realKey,JSON.stringify({realMode,guide}))}catch{}
 }
-let practiceStart=0,lastP4='song';
+const practiceTabs=Array.from(document.querySelectorAll('[data-mode]'));
+let practiceStart=0;
 let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,sound=false,guard=false,demo=false;
 let counters=[],lbUsed=-1;
 const keys=new Map();
@@ -568,7 +569,7 @@ function update(){
  $('h1 span').textContent=s.p5?'P5':'P4';
  document.body.classList.toggle('final',!!s.p5);
  document.body.classList.toggle('realMode',realMode);
- document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+ practiceTabs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
  $('#limit').hidden=!s.lb||state==='done'||state==='fail';
  $('#limitInfo').hidden=!s.lb||state==='done'||state==='fail';
  if(!s.lb)limitMeter();
@@ -765,10 +766,15 @@ function controller(now){
  if(pad.yaw)camera.view.spin(pad.yaw);
  if(pad.zoom!==1)camera.view.scale(pad.zoom);
  if(pad.pause)pause();
- else if(pad.phase&&!visitor()){
-   if(mode!=='p5')lastP4=mode;
-   const next=mode==='p5'?lastP4:'p5';
-   document.querySelector('[data-mode="'+next+'"]').click();
+ else if(pad.phase){
+   if(visitor())toast('練習タブの切り替えはホストが操作します');
+   else{
+     nextPracticeTab(practiceTabs,mode)?.click();
+     // A stick already tilted during a tab change must return to neutral
+     // before it can start the newly selected drill.
+     padDrift=pad.dir.some(Boolean);analog=[0,0];
+     return;
+   }
  }else if(pad.retry&&!visitor()){
    const start=practiceStart;
    steps=build(mode,data,bladeMethod);resetRun();ready(start,false,true);
@@ -969,7 +975,7 @@ $('#guide').onclick=()=>{guide=!guide;saveDisplay();update()};
 $('#sound').onclick=()=>{
  sound=!sound;let b=$('#sound');b.innerHTML=icon(sound?'sound':'mute');b.title=sound?'効果音をオフ':'効果音をオン';b.setAttribute('aria-label',b.title);ping(680,.17)
 };
-document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{
+practiceTabs.forEach(el=>el.onclick=()=>{
  if(mode===el.dataset.mode)return;
  mode=el.dataset.mode;
  const url=new URL(location.href);
@@ -1040,7 +1046,7 @@ $('#help').onclick=()=>{
  <p>光塵の剣では、上部に基準点へ向かう2本の発生方向が出ます。上下左右は現在の画面が基準です。矢印は帯の進む方向を示します。</p>
  <h3>コントローラー</h3>
  <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティックで移動します。右スティックは左右でカメラを回転します。${padKey('zoomFar')}・${padKey('zoomNear')} で縮小・拡大、${padKey('focus')} で自分を中央に、${padKey('reset')} で北向きに戻せます。</p>
- <p>${padKey('go')} で開始・再開・手動判定、${padKey('pause')} で一時停止、${padKey('retry')} で同じ配置の開始位置に戻ります。${padKey('phase')} でP4とP5を切り替えます。ルームではホストが進行を操作します。</p>
+ <p>${padKey('go')} で開始・再開・手動判定、${padKey('pause')} で一時停止、${padKey('retry')} で同じ配置の開始位置に戻ります。${padKey('phase')} を押すたびに、光と闇の竜詩 → 時間結晶 → P4通し → P5 → 光と闇の竜詩の順に切り替わります。ルームではホストが進行を操作します。</p>
  <p>${padKey('guard')} でアムレン・堅実魔、${padKey('lb')} でLB3、${padKey('sprint')} でスプリント。アムレン・堅実魔とLB3が同じボタンの場合、LBの場面ではLB3が優先されます。</p>
  <h3>金色の矢印が付いているのが自分です</h3>
  <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
@@ -1444,7 +1450,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=44':'')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=45':'?v=45')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };
