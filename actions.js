@@ -1,4 +1,4 @@
-import {wingTiming} from './drill.js?v=36';
+import {wingTiming} from './drill.js?v=40';
 import {secondsLeft} from './effects.js?v=14';
 
 // Cast timestamps are in encounter seconds, including the lead-in. They do
@@ -10,14 +10,20 @@ export const skills={
 export const freshCasts=(wings=false)=>({sprint:null,guard:wings?-2:null});
 export function remaining(casts,id,now){
  const at=casts[id];
- return at===null?0:Math.max(0,at+skills[id].duration-now);
+ if(at===null)return 0;
+ const end=at+skills[id].duration;
+ const left=(id==='guard'?Math.min(end,casts.guardLimit??Infinity):end)-now;
+ return left>1e-8?left:0;
 }
 export function cooldown(casts,id,now){
  return casts[id]===null?0:secondsLeft(casts[id]+skills[id].recast,now);
 }
-export function cast(casts,id,now){
+export function cast(casts,id,now,wingStart=null){
  if(cooldown(casts,id,now))return false;
  casts[id]=now;
+ // A late immunity must expire on the second wing hit, including in the HUD.
+ // Preserve the original cast timestamp for the full recast timer.
+ if(id==='guard')casts.guardLimit=wingStart===null?null:wingStart+wingTiming.hits[1];
  return true;
 }
 // Integrate only the part of the movement frame covered by Sprint.

@@ -1,9 +1,9 @@
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=31';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=30';
-import {marking,orbVisible,wingIndex} from './practice.js?v=30';
+import {marking,orbVisible,wingIndex} from './practice.js?v=40';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=34';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=40';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -400,13 +400,13 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    hallowed(g,s,data,q);
    for(let id of l.water)ring(s.aim[id],waterRadius,blue);
  }
- if(id==='dance')ring(s.pos[l.tank],18,a);
+ if(id==='dance')ring(danceTarget(s,poses[s.baitTank]),18,a);
  if(['chain','take','water'].includes(id)){
    const p=l.edges.map(i=>poses[i]);
    glow('#ffb735',2);poly(p,null,'#f9ca6b',1.08);unglow();poly(p,null,'#fff7ca',.39)
  }
- if(id.startsWith('akh')||id.startsWith('afah')){
-   for(let pt of id.startsWith('akh')?[zero,s.aim[s.tank]]:[zero]){
+ if(s.soloMark||id.startsWith('afah')){
+   for(const pt of s.stackCenters??[zero]){
     ring(pt,shareRadius,lit);circle(pt,shareRadius-(q*4%1)*15,null,lit+'a9',.5)
    }
  }
@@ -650,7 +650,8 @@ export function render(v){
    return;
  }
  if(s.p5)finalHazards(v,finalTools());else hazards(v);
- const {marks,damage,flight,aim=s.aim?.[me]}=v;
+ const {marks,damage,flight}=v;
+ const aim=s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me];
  if(flight)flightTrace(flight,poses[me],v.q*s.sec);
  if(damage)damagePin(damage.point);
  const pickup=s.pickup?.[me]&&marks&&!marks.taken.has(me)?s.pickup[me]:null;

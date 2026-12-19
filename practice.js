@@ -1,4 +1,4 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=30';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=40';
 
 // Use the same four assignments for the badges, movement and white circles.
 // A retry resets pickups but preserves the original draw.
@@ -47,7 +47,7 @@ export function wingPath(start,{x,n},guardUntil=0){
  const segments=[];
  let from=[...start];
  for(const [j,axis] of [x,n].entries()){
-   // Arm's Length/Surecast used before the stun cannot reach the second hit.
+   // Only the first push can be blocked, regardless of the activation time.
    const blocked=j===0&&guardUntil>=wingTiming.hits[0];
    const to=blocked?[...from]:wingTarget(from,j,axis);
    const out=Math.hypot(...to)>=arenaRadius;

@@ -200,6 +200,32 @@ const center=all(stack([0,1,2,3,4,5,6,7],[0,0]));
 function makeStep(id,label,sec,pos,guide,radius=11,more={}){
  return {id,label,sec,pos,guide,radius,aim:pos,...more};
 }
+const akhSpot=mark=>mark+'と中央の中間';
+const nearMark=p=>p[0]>0?'B':'D';
+const baitPoint=side=>[side*87,0];
+const onBaitEdge=([x,y])=>Math.abs(x)>64&&Math.hypot(x,y)>75;
+// The tank can bait either side. Keep the suggested side until the tank
+// reaches the edge, then follow the actual bait for the next stack.
+export function danceTarget(s,p){
+ return onBaitEdge(p)?baitPoint(Math.sign(p[0])):s.aim[s.baitTank];
+}
+// The anchor is a world-space snapshot, independent of camera rotation.
+// A timeline jump uses the planned bait/landing. A live run uses the actual one.
+export function akhMorn(num,anchor){
+ const tank=num===1?0:1,who=roles[tank];
+ const soloMark=nearMark(anchor);
+ const groupMark=soloMark==='B'?'D':'B';
+ // Place the centers halfway in from both markers. Keep the original tolerance.
+ const solo=mix([0,0],waymarks[soloMark],.5),party=mix([0,0],waymarks[groupMark],.5);
+ const gather=stack(all(i=>i).filter(i=>i!==tank),party);
+ const pos=all(i=>i===tank?[...solo]:gather(i));
+ const aim=all(i=>[...(i===tank?solo:party)]);
+ const cue=num===1?'宵闇の誘導側':'着地点に近い側';
+ const guide=i=>i===tank?
+   cue+'、'+akhSpot(soloMark)+'で4連撃を単独受け。7人は'+groupMark+'側へ。':
+   akhSpot(groupMark)+'で7人頭割り。'+who+'は'+soloMark+'側で単独受け。';
+ return makeStep('akh'+num,'アク・モーン '+(num===1?'Ⅰ':'Ⅱ'),4.5,pos,guide,15,{aim,tank,soloMark,groupMark,stackCenters:[solo,party]});
+}
 export function build(mode,caseData){
  if(mode==='p5')return buildFinal(caseData.p5);
  const list=[],{l,c}=caseData;
@@ -209,12 +235,8 @@ export function build(mode,caseData){
  const flank=i=>slot(i)%2===0?-1:1;
  const line=i=>l.lines.includes(i);
  const group=y=>all(i=>i).filter(i=>tier(i)===y);
- const unity=(num)=>{
-   const tank=num===1?0:1,who=roles[tank],other=all(i=>i).filter(i=>i!==tank);
-   const solo=[...waymarks.D],gather=stack(other,[0,0],8);
-   const akh=makeStep('akh'+num,'アク・モーン '+(num===1?'Ⅰ':'Ⅱ'),4.5,all(i=>i===tank?solo:gather(i)),
-    i=>i===tank?'Dマーカー側（西）で単独受け。中央の7人から離れて4連撃を受ける。':who+' がDマーカー側（西）で単独受け。残りの7人は中央で頭割り。',15,
-    {aim:all(i=>i===tank?solo:[0,0]),tank});
+ const unity=(num,anchor)=>{
+   const akh=akhMorn(num,anchor);
    const afah=makeStep('afah'+num,'モーン・アファー '+(num===1?'Ⅰ':'Ⅱ'),3.5,center,()=> '中央で8人頭割り。実戦では2体のHP差にも注意。',15,{aim:all(()=>[0,0])});
    return [akh,afah];
  };
@@ -257,16 +279,15 @@ export function build(mode,caseData){
   const together=all(i=>stack(group(tier(i)),water(i),9)(i));
   add('water','ウィング＋ウォタガ',4.5,together,i=>ew(-l.safe)+'半面を避ける。'+ns(tier(i))+'組の4人で'+ew(l.safe)+'側に寄って頭割り。',14,{aim:all(water)});
   const far=take[l.taker][0]*l.safe>30?-l.safe:l.safe;
-  // Only the Dance bait leaves the upcoming Akh Morn formation.
-  const [akh,afah]=unity(1);
-  const baitPoint=[far*87,0];
-  const withBait=points=>all(i=>i===l.tank?baitPoint:points[i]);
-  add('dance','宵闇の舞踏技',4.5,withBait(akh.pos),i=>{
-    if(i===l.tank)return ew(far)+'の外周へ離れ、無敵で2回受ける。';
-    const where=i===akh.tank?'D側（西）の単独受け位置':'中央の頭割り位置';
-    return 'アク・モーンと同じ'+where+'で待機。'+roles[l.tank]+' が外周に誘導する。';
-  },i=>i===l.tank?14:akh.radius,{aim:withBait(akh.aim),far});
-  list.push(akh,afah);
+  const baitTank=l.tank,edge=baitPoint(far);
+  const gather=stack(all(i=>i).filter(i=>i!==baitTank),[0,0]);
+  const wait=all(i=>i===baitTank?edge:gather(i));
+  const aim=all(i=>i===baitTank?edge:[0,0]);
+  add('dance','宵闇の舞踏技',4.5,wait,i=>i===baitTank?
+    '東か西の外周で無敵を使い、2回受ける。残り7人は中央で待機。':
+    roles[baitTank]+'が外周に誘導。7人は中央で待機し、2回目の着弾後に分かれる。',
+    i=>i===baitTank?14:15,{aim,baitTank,far});
+  list.push(...unity(1,edge));
  }
  if(mode!=='song'){
    const {u,n,x,order,numbers}=c;
@@ -347,7 +368,7 @@ export function build(mode,caseData){
     {yform,skill:true});
    const landings=yform.map(p=>wingTarget(p,1,n));
    add('wings','ホーリーウィング',wingTiming.end,landings,()=>ew(x)+'からの1発目だけを無効化。2発目は'+ns(n)+'から'+ns(-n)+'へ吹き飛ぶ。',18,{back:yform});
-   list.push(...unity(2));
+   list.push(...unity(2,landings[1]));
    bindCrystalSteps(list,u);
  }
  bindTimers(list);
@@ -417,8 +438,12 @@ function formationError(s,p,i,group){
  }
  if(s.id==='holy'&&aim===s.holy)return near(holyRadius)?'':'ホーリーの頭割りへ';
  if(s.id==='head')return p[1]<-40?'':'北側へ移動';
- if(s.id==='dance'&&Math.abs(aim[0])>60)return sameSide&&Math.abs(p[0])>64&&Math.hypot(...p)>75?'':'外周に離れて誘導';
- if(s.id==='dance'||s.id.startsWith('akh')||s.id.startsWith('afah'))return near(shareRadius)?'':'単独受けと頭割りの位置を確認';
+ if(s.id==='dance'){
+   if(i===s.baitTank)return onBaitEdge(p)?'':'東か西の外周に誘導';
+   return near(shareRadius)?'':'誘導タンク以外は中央で待機';
+ }
+ if(s.soloMark)return near(shareRadius)?'':i===s.tank?akhSpot(s.soloMark)+'で単独受け':akhSpot(s.groupMark)+'で7人頭割り';
+ if(s.id.startsWith('afah'))return near(shareRadius)?'':'中央で8人頭割り';
  if(s.id==='aero'&&s.winds.includes(i))return sameSide&&p[1]>60&&Math.hypot(...p)>77?'':'南の外周でエアロガを受ける';
  if(s.id==='aero')return near(18)&&dist(p,fragment)>30?'':'北の外周でエラプを捨てる';
  const tolerance=typeof s.radius==='function'?s.radius(i):s.radius;
