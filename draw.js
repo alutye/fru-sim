@@ -1,7 +1,7 @@
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=43';
 import {fixedWindow,guideYaw} from './p5.js?v=43';
-import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=43';
+import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=44';
 import {marking,orbVisible,wingIndex} from './practice.js?v=43';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
         coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=43';
@@ -341,26 +341,29 @@ function drawFans(s,poses,q,show){
  }
  g.restore()
 }
-function drawTaker(s,poses,q){
+function drawTaker(s,poses,q,realMode){
  const live=q>.58,points=live?poses:s.pos,target=s.taker;
  g.save();circle([0,0],arenaRadius);g.clip();
- g.setLineDash([1.5,1.6]);
- circle(fragment,fragmentRadius+takerRadius,'#fa365021','#ff728bb0',.46);
+ if(!realMode){
+   g.setLineDash([1.5,1.6]);
+   circle(fragment,fragmentRadius+takerRadius,'#fa365021','#ff728bb0',.46);
+ }
  circle(fragment,fragmentRadius,null,'#d4faff9e',.36);
  g.setLineDash([]);
  if(live){
    const hit=takerError(points,target);
    ring(points[target],takerRadius,hit?'#ff3c57':'#ffa55a',hit?'65':'43');
- }else{
+ }else if(!realMode){
    g.setLineDash([2,1.4]);
    circle(points[target],takerRadius,'#ffae4117','#ffbe79da',.53);
  }
  g.restore();
 }
-function drawAero(s,me,q,poses,show){
+function drawAero(s,me,q,poses,show,realMode){
  g.save();
  circle([0,0],arenaRadius);g.clip();
- for(const i of s.winds)ring(q>.72?poses[i]:s.aim[i],aeroRadius,'#59ccff');
+ for(const i of s.winds)ring(realMode||q>.72?poses[i]:s.aim[i],aeroRadius,'#59ccff');
+ if(realMode){g.restore();return}
  const rider=s.riders.includes(me),active=rider||me===s.caster;
  const point=active&&dist(poses[me],s.aim[me])<=aeroRadius?poses[me]:s.aim[me];
  const start=rider?point:s.launch,end=aeroLanding(s,me,point);
@@ -379,10 +382,10 @@ function drawAero(s,me,q,poses,show){
  circle(end,1.15,color);
  g.restore();
 }
-function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint}){
+function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint,realMode}){
  const {l,c}=data,{u,x,n}=c;
  const id=s.id,zero=[0,0],past=steps[idx-1],a='#fc9865',blue='#59ccff',lit='#f7db8e';
- if(id==='open'||id==='bait'){
+ if(id==='open'||id==='bait'&&!realMode){
   const targets=(id==='bait'?s:past).aim;
   g.save();
   if(id==='open')g.globalAlpha=Math.max(0,1-q*2);
@@ -394,19 +397,19 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    tower(-1,time);tower(1,time);
  }
  if(id==='take'||id==='take2'){
-   drawTaker(s,poses,q);
-   if(id==='take2')for(let pt of past.aim.slice(0,3))star(...pt,4,'#d4f8edb0');
+   drawTaker(s,poses,q,realMode);
+   if(!realMode&&id==='take2')for(let pt of past.aim.slice(0,3))star(...pt,4,'#d4f8edb0');
  }
  if(id==='water'){
    hallowed(g,s,data,q);
-   for(let id of l.water)ring(s.aim[id],waterRadius,blue);
+   if(!realMode)for(let id of l.water)ring(s.aim[id],waterRadius,blue);
  }
- if(id==='dance')ring(danceTarget(s,poses[s.baitTank]),18,a);
+ if(id==='dance'&&!realMode)ring(danceTarget(s,poses[s.baitTank]),18,a);
  if(['chain','take','water'].includes(id)){
    const p=l.edges.map(i=>poses[i]);
    glow('#ffb735',2);poly(p,null,'#f9ca6b',1.08);unglow();poly(p,null,'#fff7ca',.39)
  }
- if(s.soloMark||id.startsWith('afah')){
+ if(!realMode&&(s.soloMark||id.startsWith('afah'))){
    for(const pt of s.stackCenters??[zero]){
     ring(pt,shareRadius,lit);circle(pt,shareRadius-(q*4%1)*15,null,lit+'a9',.5)
    }
@@ -415,7 +418,7 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
   maelstrom(s,q,beat);
   clockTethers(s.glasses);
   if(id==='aero'){
-   drawAero(s,me,q,poses,show);
+   drawAero(s,me,q,poses,show,realMode);
    if(q>.5)ring(s.eruption,18,a);
   }
   if(id==='holy')ring(s.holy,holyRadius,lit);
@@ -440,13 +443,13 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
  orbs.forEach((pt,j)=>{
    if(!orbVisible(id,j)||marks?.taken.has(marks.slots[j]))return;
    const mine=marks?.slots[j]===me;
-   if(mine){
+   if(mine&&!realMode){
      glow('#ffdc70',2.4);circle(pt,8.1+.45*Math.sin(time*.005),null,'#ffe385',.9);unglow();
    }
    glow('#deefff',2.5);circle(pt,orbRadius,'#e5f5ffcb','#faffff',.72);unglow();
    if(show)text(j+1,pt,5.6,'#183451');
  });
- if(['place','take2','return'].includes(id)){
+ if(!realMode&&['place','take2','return'].includes(id)){
    for(const v of [-1,1])line([-n*53*v,n*51],[0,n*17],'#a2e6e880',.65);
    line([0,n*17],[0,0],'#a2e6e880',.65);
    star(0,85*n,4.2,lit)
@@ -643,6 +646,9 @@ function updateSignals({s,q,camera,preparing,show}){
  signals.hidden=false;
 }
 export function render(v){
+ // One gate for local play, demonstration and guests. Keep movement input
+ // intact; hide only the click marker, both target layers and all forecasts.
+ if(v.realMode)v={...v,show:false,target:false,dest:null};
  updateSignals(v);
  const {s,data,me,poses,idx,time,miss,show,dest,inside,guard}=v;
  if(finalPhase!==!!s.p5){finalPhase=!!s.p5;repaintField()}
@@ -665,7 +671,7 @@ export function render(v){
  if(s.p5)finalHazards(v,finalTools());else hazards(v);
  const {marks,damage,flight}=v;
  const aim=s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me];
- if(flight)flightTrace(flight,poses[me],v.q*s.sec);
+ if(flight&&!v.realMode)flightTrace(flight,poses[me],v.q*s.sec);
  if(damage)damagePin(damage.point);
  const pickup=s.pickup?.[me]&&marks&&!marks.taken.has(me)?s.pickup[me]:null;
  if((v.target??true)&&!flight&&(pickup||!s.wave||s.id==='place')&&aim){

@@ -90,7 +90,7 @@ function routeOverlay(s,q,me,{g,poly,line,circle,rad}){
  }
  g.restore();
 }
-export function finalHazards({s,q,me,poses,show},tools){
+export function finalHazards({s,q,me,poses,show,realMode},tools){
  const {g,circle,poly,text,line,glow,unglow,waterStack,rad}=tools;
  const elapsed=q*s.sec;
  const pulse=.5+.5*Math.sin(q*pi*6);
@@ -172,7 +172,7 @@ export function finalHazards({s,q,me,poses,show},tools){
      circle(s.base,1.85,'#0c1725','#fdf1b2',.48);
      line([x-3,y],[x+3,y],'#fdf1b2',.32);line([x,y-3],[x,y+3],'#fdf1b2',.32);
    }
-   if(locked&&s.tick<=8){
+   if(!realMode&&locked&&s.tick<=8){
      line(o,rad(93,s.angle+pi/2),'#fff3cebd',.52);
      const p=rad(34,s.angle+pi/2);
      g.save();g.translate(...p);g.rotate(s.angle);
@@ -188,7 +188,7 @@ export function finalHazards({s,q,me,poses,show},tools){
      circle(t.p,towerSize-2,null,color+'ad',.3);
      if(active)circle(t.p,towerSize-1,null,'#fff4ca',1.45,-pi/2,-pi/2+2*pi*(1-q));
      for(const dx of [-3.1,3.1])poly([[x+dx,y-7],[x+dx+1.9,y-4],[x+dx,y-1],[x+dx-1.9,y-4]],color);
-     text(String(t.index+1),[x,y+5],7.5,color);
+     if(!realMode)text(String(t.index+1),[x,y+5],7.5,color);
    }
    if(s.tank!=null){
      const {start,end}=cleave(s,poses),target=tether(s,poses),c=s.light?gold:purple;

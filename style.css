@@ -76,10 +76,10 @@ h2{font-size:1rem;letter-spacing:.035em;line-height:1.45;font-weight:650}
 .select{position:relative;display:inline-flex;min-width:88px}
 .select:after{content:"";position:absolute;top:calc(50% - 5px);right:14px;width:6px;height:6px;border:solid #b8cada;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);pointer-events:none}
 .select select{appearance:none;padding:6px 31px 6px 13px;width:100%;font-variant-numeric:tabular-nums;background-color:#0c172a}
-#guide{display:flex;justify-content:start;width:43px;height:24px;border-radius:13px;background:#41566e;box-shadow:inset 0 0 0 1px #b9d5f633;padding:3px}
-#guide span{width:18px;height:18px;background:#e5edff;border-radius:50%;transition:transform .16s}
-#guide[aria-checked=true]{background:#68dcd0}
-#guide[aria-checked=true] span{background:#0c3036;transform:translateX(19px)}
+.prefs [role=switch]{display:flex;justify-content:start;width:43px;height:24px;border-radius:13px;background:#41566e;box-shadow:inset 0 0 0 1px #b9d5f633;padding:3px}
+.prefs [role=switch] span{width:18px;height:18px;background:#e5edff;border-radius:50%;transition:transform .16s}
+.prefs [role=switch][aria-checked=true]{background:#68dcd0}
+.prefs [role=switch][aria-checked=true] span{background:#0c3036;transform:translateX(19px)}
 .config{gap:9px}
 .config .fine{height:40px;padding:0 8px}
 #setup{flex:auto}
@@ -814,3 +814,20 @@ dialog[open]:has(#bindingList){
  .final .config .fine{height:34px}
 }
 @media(max-width:760px){.lockPref{justify-content:flex-start}}
+
+.realPref{grid-column:1/-1}
+.realPref label{display:flex;align-items:center;gap:.65em}
+.realPref small{font-size:.78rem;color:#a9bece}
+.prefs label[for=realMode],.prefs label[for=guide]{cursor:pointer}
+.prefs [role=switch]{flex-shrink:0}
+.realMode .realPref label,.realMode .realPref small{color:var(--mint)}
+.realMode .prefs label[for=guide]{color:#8394a9;cursor:default}
+.realMode .prefs #guide{opacity:.48;cursor:default}
+.realMode .now:not([data-flag=fail]):not([data-flag=done]) #detail{min-height:0;font-size:.88rem;color:#99bacd}
+.realMode .now .watch,.realMode .now .timebar,.realMode .entry small{display:none}
+.realMode .now .state{margin-bottom:10px}
+.realMode .prefs .prefbody{row-gap:clamp(6px,1vh,12px)}
+@media(min-width:1051px) and (max-height:845px){
+ .prefs .prefbody{row-gap:5px;padding-block:7px}
+ .prefs .prefbody select{padding-block:4px}
+}

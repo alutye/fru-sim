@@ -9,7 +9,7 @@ import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
 import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks,arenaRadius} from './drill.js?v=43';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=43';
+import {resize,render,setJobIcons} from './draw.js?v=44';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
 import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=43';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
@@ -124,12 +124,23 @@ function saveGuide(){
  try{localStorage.setItem(routeKey,JSON.stringify({method:bladeMethod,auto:lockChoice.checked}))}catch{}
 }
 function syncBladeView(){
- const active=!lead&&s.method==='fixed'&&fixedWindow(s,elapsed/s.sec);
+ const active=!realMode&&!lead&&s.method==='fixed'&&fixedWindow(s,elapsed/s.sec);
  camera.lockYaw(active&&lockChoice.checked?guideYaw(s):null);
 }
 let mode=new URLSearchParams(location.search).get('phase')==='5'?'p5':'song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data,bladeMethod);
+// Display preferences belong to this browser, even when another player hosts.
+const realKey='fru-rehearsal-v1';
+let realMode=false,guide=true;
+try{
+ const saved=JSON.parse(localStorage.getItem(realKey));
+ realMode=saved?.realMode===true;
+ guide=saved?.guide!==false;
+}catch{}
+function saveDisplay(){
+ try{localStorage.setItem(realKey,JSON.stringify({realMode,guide}))}catch{}
+}
 let practiceStart=0,lastP4='song';
-let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,guide=true,sound=false,guard=false,demo=false;
+let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,sound=false,guard=false,demo=false;
 let counters=[],lbUsed=-1;
 const keys=new Map();
 let results=[],live,origin,botStart,dest=null,last=performance.now(),tock=-1,returnPoint=null,flyFrom=null,flyTo=null,groupFrom=null,streak=0,audio,toastId;
@@ -358,7 +369,7 @@ function clockText(){
  const now=skillTime();
  actionDisplay('sprint',$('#sprint'),now);
  const ready=actionDisplay('guard',$('#protect'),now)&&state==='run'&&canProtect(s,elapsed);
- $('#protect').classList.toggle('recommended',ready);
+ $('#protect').classList.toggle('recommended',!realMode&&ready);
  showEnemyCasts();
  if(s.lb)limitMeter();
  if(lead){
@@ -392,7 +403,7 @@ function clockText(){
  if(s.returnIn||s.wave?.axis===1){
    const left=secondsLeft(s.timers.rewind,elapsed);
    if($('#returnSec').textContent!==String(left))$('#returnSec').textContent=left;
-   if($('#shield').dataset.ready!==String(ready))$('#shield').dataset.ready=ready;
+   if($('#shield').dataset.ready!==String(!realMode&&ready))$('#shield').dataset.ready=!realMode&&ready;
  }
 }
 function statusImages(active,i){
@@ -406,6 +417,7 @@ function statusImages(active,i){
  }).join('');
 }
 function badge(i,active,showIcons=true){
+ if(realMode)return showIcons?statusImages(active,i):'';
  if(lead)return '—';
  if(s.p5)return (guide||demo||s.kind==='dodge')?s.badge(i):'';
  const {l,c}=data,id=current(),pictures=showIcons?statusImages(active,i):'';
@@ -456,7 +468,7 @@ function jobOptions(i,selected){
 }
 function members(){
  const a=data.c.order.indexOf(me),partner=data.c.order[a^1];
- const mate=!lead&&a<4&&['clocks','aero','holy','head'].includes(s.id)?'<div class="minor">相方 '+roles[partner]+'</div>':'';
+ const mate=!realMode&&!lead&&a<4&&['clocks','aero','holy','head'].includes(s.id)?'<div class="minor">相方 '+roles[partner]+'</div>':'';
  const human=seats();
  const fieldRows=[];
  const active=roles.map((_,i)=>lead?[]:effects(s.id,data,i,beat,marks.taken.has(i)));
@@ -472,7 +484,7 @@ function members(){
     if(i===me)fieldRows.unshift(row);else fieldRows.push(row);
   }
   const mark=isDown?'<span class="down" title="与ダメージ低下">↓低</span>':i===me?'<span class="you">自分</span>':human.includes(i)?'<span class="partyDot" title="参加者">●</span>':'';
-  const caption=showEffects&&(guide||demo)?'<span class="assignment '+(k>=4?'blue':'red')+'">'+kinds[k].replace('ション','')+'</span>':'';
+  const caption=!realMode&&showEffects&&(guide||demo)?'<span class="assignment '+(k>=4?'blue':'red')+'">'+kinds[k].replace('ション','')+'</span>':'';
   const gauge='<span class="gauge" aria-hidden="true" title="HP・MPは表示例です"><span>'+hp+'</span><span>10000</span></span>';
   const ident='<span class="identity"><span class="who"><small>Lv100</small><b>'+r+'</b><span>'+short+'</span></span>'+gauge+'<span class="detail">'+caption+mark+'</span></span>';
   const description=name+' '+active[i].map(key=>key==='rewind'&&s.returnIn?'リターン':names[key]).join('、')+(isDown?' 与ダメージ低下':'');
@@ -482,6 +494,15 @@ function members(){
  fieldStatus.classList.toggle('partyView',fieldRows.length>1);
  fieldStatus.innerHTML=fieldRows.join('');
  counters=Array.from(document.querySelectorAll('[data-expiry]'),node=>({node,end:Number(node.dataset.expiry)}));
+}
+// Preserve checkpoint navigation without coaching the next move.
+function stageName(step){
+ if(!realMode)return step.label;
+ if(step.kind==='blade'||step.kind==='tail')return '光塵の剣　'+(step.tick+1)+'発目';
+ if(step.kind==='dodge')return '星霊の剣・再発動 '+(step.n+1);
+ return ({bait:'アク・ラーイ',open:'アク・ラーイ・着弾',chain:'光と闇の竜詩',
+   clocks:'時間結晶',head:'竜頭',wave1:'大波 ①',cross1:'大波 ②',wave2:'大波 ③',
+   place:'大波 ④',take2:'スピリットテイカー',return:'リターン'})[step.id]||step.label;
 }
 function timeline(){
  const chapters=$('#chapter');
@@ -493,7 +514,7 @@ function timeline(){
  }
  $('#stepCount').innerHTML='<b>'+String(idx+1).padStart(2,'0')+'</b> / '+String(steps.length).padStart(2,'0');
  const top=list.scrollTop;
- list.innerHTML=steps.map((step,j)=>'<button class="entry '+(results[j]||'')+'" data-jump="'+j+'" aria-current="'+(idx===j)+'" title="この場面から練習"><span class="node"></span><span>'+step.label+'</span><small>'+step.sec.toFixed(1)+'s</small></button>').join('');
+ list.innerHTML=steps.map((step,j)=>'<button class="entry '+(results[j]||'')+'" data-jump="'+j+'" aria-current="'+(idx===j)+'" title="この場面から練習"><span class="node"></span><span>'+stageName(step)+'</span><small>'+step.sec.toFixed(1)+'s</small></button>').join('');
  list.scrollTop=top;
  const el=list.children[idx],diff=el.getBoundingClientRect().top-list.getBoundingClientRect().top;
  if(diff<0)list.scrollTop+=diff-9;
@@ -517,6 +538,7 @@ function neutral(){
 }
 const protectName=()=>guardName(jobs[me]);
 function hint(){
+ if(realMode)return '本番モード'+(demo?'　お手本再生':'');
  if(lead){
    if(s.p5){
      const draw=state!=='ready'?'':repeatPattern?'同じ配置で開始。':'開始時に配置を抽選。';
@@ -545,6 +567,7 @@ function hint(){
 function update(){
  $('h1 span').textContent=s.p5?'P5':'P4';
  document.body.classList.toggle('final',!!s.p5);
+ document.body.classList.toggle('realMode',realMode);
  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
  $('#limit').hidden=!s.lb||state==='done'||state==='fail';
  $('#limitInfo').hidden=!s.lb||state==='done'||state==='fail';
@@ -557,12 +580,13 @@ function update(){
  $('.now').dataset.flag=state;
  $('#title').textContent=miss?failure.error:done?(demo?'お手本終了':'練習終了'):flight?s.label+'　'+(beat+1)+' / 2':s.wave?s.label.split('・')[0]+'　'+(s.wave.first+beat)+' / 4':s.label;
  if(lead)$('#title').textContent=s.p5?(playing?s.label+'　詠唱中':'P5　最終フェーズ'):s.id==='chain'?'光と闇の竜詩':s.id==='clocks'?'時間結晶':'通し練習';
+ if(realMode&&!lead&&!miss&&!done)$('#title').textContent=stageName(s);
  const passed=results.filter(v=>v==='good'||v==='hurt').length;
  $('#detail').textContent=done?(demo?'「お手本設定」で「自分で操作」に切り替えると、同じ配置を練習できます。':passed+' / '+steps.length+' 場面をクリア。'+(damage?'ダメ低あり。被弾記録から場所を確認できます。':streak===steps.length?'一度もミスせずに完走しました。':'同じ配置での再挑戦や、再抽選ができます。')):failure?.cause||hint();
  const attack=$('#attack'),slot=marks.slots.indexOf(me);
  attack.hidden=!!lead||!marking(s.id)||!marks.blue||miss||done||((s.returnIn||s.id==='place')&&marks.taken.has(me));
  attack.classList.toggle('taken',marks.taken.has(me));
- attack.innerHTML=attack.hidden?'':'攻撃 <span class="num">'+(slot+1)+'</span>'+(marks.taken.has(me)?'　青牙解除済み':guide||demo?'　'+orbLabels[slot]+'の白円':'');
+ attack.innerHTML=attack.hidden?'':'攻撃 <span class="num">'+(slot+1)+'</span>'+(marks.taken.has(me)?'　青牙解除済み':!realMode&&(guide||demo)?'　'+orbLabels[slot]+'の白円':'');
  $('#damage').hidden=!damage;
  $('#damage').title=damage?damage.source+' ／ 被弾記録を確認':'';
  $('#history').textContent='被弾記録'+(historyLog.length?' '+historyLog.length:'');
@@ -572,7 +596,7 @@ function update(){
  if(miss&&failure.retry==='wave2')action=['reset','白円回収から再挑戦'];
  if(awaitingParty&&playing)action=['pause','仲間が白円を回収中'];
  btn.innerHTML=icon(action[0])+action[1];
- $('#wingStatus').hidden=!flight||miss;
+ $('#wingStatus').hidden=realMode||!flight||miss;
  $('#shield').hidden=(!s.returnIn&&s.wave?.axis!==1)||done;
  $('#returnLabel').textContent=s.returnIn?'リターンまで':'リターン設置まで';
  const art=protectName()==='堅実魔'?'surecast':'arms-length';
@@ -580,9 +604,11 @@ function update(){
  if($('#protectIcon').getAttribute('src')!==src)$('#protectIcon').src=src;
  const protectTitle=protectName()+' ['+shortcut('guard')+']';
  $('#protect').setAttribute('aria-label',protectTitle);
- $('#guide').setAttribute('aria-checked',guide);
- $('#bladePref').hidden=!s.p5;
- $('#lockPref').hidden=!s.p5||bladeMethod!=='fixed';
+ $('#realMode').setAttribute('aria-checked',realMode);
+ $('#guide').disabled=realMode;
+ $('#guide').setAttribute('aria-checked',!realMode&&guide);
+ $('#bladePref').hidden=realMode||!s.p5;
+ $('#lockPref').hidden=realMode||!s.p5||bladeMethod!=='fixed';
  $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>['cardinal','blade','source','firstTower','wing','secondTower'].includes(k)===!!s.p5&&opts[k]!==defaults[k])?'条件を変更':'パターン設定';
  members();timeline();clockText();roomControls();
 }
@@ -654,7 +680,7 @@ function judge(){
 
  if(prev.id==='place'){
    returnPoint=[...lastPos];
-   if(damage?.index!==idx)toast('リターン設置　青い円が戻り先です');
+   if(!realMode&&damage?.index!==idx)toast('リターン設置　青い円が戻り先です');
  }
  flyFrom=null;groupFrom=null;
  idx++;s=steps[idx];lbUsed=-1;
@@ -863,7 +889,7 @@ function frame(now){
   const target=state!=='done'&&!flight;
   const show=target&&(guide||demo);
   const inside=!assess(s,live,me,guard,s.id==='place'?1:beat,undefined,s.p5?poses:undefined);
-  render({camera:camera.begin(live),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show,inside});
+  render({realMode,camera:camera.begin(live),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show,inside});
   lastRender=now;
  }
  requestAnimationFrame(frame)
@@ -933,7 +959,13 @@ routeChoice.onchange=()=>{
  saveGuide();update();
 };
 lockChoice.onchange=()=>{lockChoice.blur();saveGuide();update()};
-$('#guide').onclick=()=>{guide=!guide;update()};
+$('#realMode').onclick=()=>{
+ realMode=!realMode;
+ saveDisplay();
+ $('#realMode').blur();
+ update();
+};
+$('#guide').onclick=()=>{guide=!guide;saveDisplay();update()};
 $('#sound').onclick=()=>{
  sound=!sound;let b=$('#sound');b.innerHTML=icon(sound?'sound':'mute');b.title=sound?'効果音をオフ':'効果音をオン';b.setAttribute('aria-label',b.title);ping(680,.17)
 };
@@ -1013,6 +1045,7 @@ $('#help').onclick=()=>{
  <h3>金色の矢印が付いているのが自分です</h3>
  <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
+ <p><strong>本番モード</strong>　P4とP5で移動先の点・円、ガイド線、先読み表示、担当や動き方のヒントを隠します。視点固定式でもカメラは手動です。敵の詠唱、攻撃予兆、デバフ、頭割りや攻撃番号は残ります。設定はブラウザに保存され、ルームでは自分の画面だけに適用されます。本番モードをオフにすると元のガイド設定に戻ります。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
  <p>盤面上部に敵の詠唱と完了までの秒数を表示します。詠唱完了と着弾はずれることがあります。短縮した区間の秒数は練習用の目安です。途中から練習すると、その時点の詠唱の続きが表示されます。</p>
@@ -1275,7 +1308,7 @@ function applyView(m){
  const token=JSON.stringify([round,state,me,idx,s.soloMark,beat,!!lead,guard,lbUsed,m.taken,roster,rate,remoteDown,jobs]);
  if(token!==viewKey){
    viewKey=token;$('#speed').value=String(rate);update();
-   if(change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
+   if(!realMode&&change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
    if(state==='run')ping(660);
  }else clockText();
 }
@@ -1284,7 +1317,7 @@ function drawGuest(now){
  const f=Math.min(1,Math.max(0,(now-last)/45));last=now;
  visual=lastPoses.map((p,i)=>mix(visual[i],p,f));
  const target=state!=='done'&&!flight;
- render({camera:camera.begin(visual[me]),preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
+ render({realMode,camera:camera.begin(visual[me]),preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
    guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show:target&&guide,
    inside:!assess(s,live,me,guard,s.id==='place'?1:beat,undefined,s.p5?lastPoses:undefined)});
 }
@@ -1411,7 +1444,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=43':'')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=44':'')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };
