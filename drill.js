@@ -57,7 +57,11 @@ export function chainPhase(s,elapsed){
  if(s.chainAt==null)return null;
  const age=s.chainAt+elapsed;
  if(age<chainGrace-1e-9)return 'pending';
- return age<chainGrace+chainDuration-1e-9?'active':null;
+ if(age>=chainGrace+chainDuration-1e-9)return null;
+ // Dark Water ends distance checks at impact. Only the visual persists
+ // into Somber Dance, including on direct jumps and manual resolution.
+ if(s.id==='dance'||(s.id==='water'&&elapsed>=s.sec-1e-9))return 'released';
+ return 'active';
 }
 // Only the four visible edges count. The last player connects back to the first.
 export function chainLinks(l,poses){
@@ -82,10 +86,6 @@ export function chainFailure(l,poses){
  }).join(' / ');
  return {brokenChains:broken.map(({a,b})=>[a,b]),error,
   cause:detail+'。鎖の相手とはそれぞれ'+chainMin+'〜'+chainLimit+'mを保ってください。'};
-}
-// At Somber Dance, only tethered non-baiters need a temporary stop.
-export function chainHold(s,t,i){
- return s.chainWait?.[i]&&chainPhase(s,t)==='active'?s.chainWait[i]:null;
 }
 export function fanTargets(positions){
  return positions.map(([x,y],i)=>({i,r:x*x+y*y,angle:Math.atan2(y,x)}))
@@ -345,18 +345,14 @@ export function build(mode,caseData,method){
   const gather=stack(all(i=>i).filter(i=>i!==baitTank),[0,0]);
   const wait=all(i=>i===baitTank?edge:gather(i));
   const aim=all(i=>i===baitTank?edge:[0,0]);
-  // Keep the north/south rows apart until the chains fade. The actual
-  // resolution still uses the tank's edge and the seven-player center.
-  const chainWait=all(i=>line(i)&&i!==baitTank?[flank(i)*7,tier(i)*26]:null);
   add('dance','宵闇の舞踏技',4.5,wait,i=>i===baitTank?
     '東か西の外周で無敵を使い、2回受ける。残り7人は中央で待機。':
     roles[baitTank]+'が外周に誘導。'+(i===0?'中央で待機し、2回受けたら誘導側のマーカーへ。':'中央で待機し、そのまま次の頭割りを受ける。'),
-    i=>i===baitTank?14:15,{aim,baitTank,far,chainWait});
+    i=>i===baitTank?14:15,{aim,baitTank,far});
   // Keep the tether clock aligned even on retries or a direct checkpoint jump.
   let age=0;
   for(const step of list.slice(chainStart)){
     step.chainAt=age;
-    if(step.chainWait)step.chainRelease=chainGrace+chainDuration-age;
     age+=step.sec;
   }
   list.push(...unity(1,edge));

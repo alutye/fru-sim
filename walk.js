@@ -1,4 +1,4 @@
-import {dist,mix} from './drill.js?v=52';
+import {dist,mix} from './drill.js?v=55';
 
 // Movement uses simulated seconds, independently of the manual judgment clock.
 export const moveSpeed=40;
@@ -6,15 +6,6 @@ export const isWalkStep=s=>!!s.wave;
 export function approach(start,end,budget){
  const d=dist(start,end);
  return d<=budget?end:mix(start,end,budget/d);
-}
-
-// Use the same walk for solo NPCs, demos and the authoritative room.
-// Finish the first leg before the release, then approach the central stack
-// at normal speed. The next checkpoint inherits the position actually reached.
-export function chainWalk(s,t,i,start,end){
- const hold=s.chainWait[i];
- if(t<=s.chainRelease)return approach(start,hold,moveSpeed*t);
- return approach(hold,end,moveSpeed*(t-s.chainRelease));
 }
 
 // Positions persist from the E/W waves to the Y formation. Advancing a beat

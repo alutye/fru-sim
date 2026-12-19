@@ -1,6 +1,6 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
-import {chainHold,chainPhase} from '../drill.js?v=54';
+import {chainPhase} from '../drill.js?v=55';
 import {Encounter} from './engine.mjs';
 import {towerAim,towerCue} from '../p5.js?v=47';
 function practice(mode,options={}){
@@ -36,11 +36,11 @@ const check=(mode,initial,stop,opts,method)=>{
  let seq=0,tag='';
  for(let n=0;n<15000&&r.active&&!stop(r.step);n++){
   const s=r.step;
-  const nextTag=[r.idx,r.beat,!!r.lead,towerCue(s,r.elapsed),s.chainWait&&chainPhase(s,r.elapsed)].join('/');
+  const nextTag=[r.idx,r.beat,!!r.lead,towerCue(s,r.elapsed)].join('/');
   if(tag!==nextTag){
    tag=nextTag;
    if(!r.lead&&!s.back)for(let i=0;i<8;i++){
-    const target=s.kind==='tower'?towerAim(s,r.steps[r.idx+1],r.beat,r.elapsed,i):chainHold(s,r.elapsed,i)??(s.chainWait?s.aim[i]:s.pos[i]);
+    const target=s.kind==='tower'?towerAim(s,r.steps[r.idx+1],r.beat,r.elapsed,i):s.id==='dance'?s.aim[i]:s.pos[i];
     if(target)cmd(r,i,'move',{dest:target,seq:++seq});
    }
   }
@@ -98,14 +98,39 @@ solo.humans.get(4).p=[0,98];
 solo.advance(.02);assert.equal(solo.state,'fail');
 assert.ok(solo.failure.brokenChains.every(pair=>pair.includes(4)));
 const late=practice('all');
-for(const [phase,time,expected] of [['take',.2,'fail'],['water',.2,'fail'],['dance',1.98,'fail'],['dance',2,'run']])for(const spacing of [0,90]){
+for(const [phase,time,expected] of [['take',.2,'fail'],['water',.2,'fail'],['water',4.48,'fail'],['dance',0,'run'],['dance',1.98,'run'],['dance',2,'run']])for(const spacing of [0,90]){
  cmd(late,0,'jump',{idx:late.steps.findIndex(s=>s.id===phase)});
  cmd(late,0,'start');late.elapsed=time;
  const [i,j]=late.data.l.edges;
  late.humans.get(i).p=[-spacing,0];late.humans.get(j).p=[spacing,0];
  late.advance(.01);assert.equal(late.state,expected);
+ if(expected==='fail')assert.ok(late.failure.brokenChains.length);
+ if(phase==='dance'&&time<2)assert.equal(chainPhase(late.step,late.elapsed),'released');
 }
-console.log('Darklit live range checks, NPCs, shared failures, checkpoint timing and retries passed.');
+// Move all seven players to center immediately. While the lines are still
+// visible, overlapping partners must neither snap nor delay NPC movement.
+for(const shape of ['0','1','2']){
+ const r=new Encounter({mode:'song',opts:{shape,line:'yes'}});
+ r.join('lead',4);
+ cmd(r,'lead','jump',{idx:r.steps.findIndex(s=>s.id==='water')});
+ cmd(r,'lead','start');
+ r.elapsed=r.step.sec-.02;
+ r.humans.get(4).p=r.step.aim[4].slice();
+ r.advance(.02);
+ assert.equal(r.step.id,'dance');
+ const initial=r.poses(),npc=r.data.l.lines.find(i=>i!==4&&i!==r.step.baitTank);
+ cmd(r,'lead','move',{seq:1,dest:[0,0]});
+ r.advance(.1);
+ assert.ok(Math.hypot(...r.poses()[npc])<Math.hypot(...initial[npc]));
+ r.advance(1);
+ assert.equal(chainPhase(r.step,r.elapsed),'released');
+ assert.deepEqual(r.poses()[4],[0,0]);
+ assert.ok(r.active&&!r.failure);
+ for(let n=0;n<4;n++)r.advance(1);
+ assert.equal(r.step.id,'akh1');
+ assert.ok(r.active&&!r.failure);
+}
+console.log('Darklit range checks end on Dark Water. NPC movement, shared failures, checkpoints and retries passed.');
 
 for(const shape of ['0','1','2']){
  const r=practice('song',{shape});

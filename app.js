@@ -1,10 +1,10 @@
 import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=50';
 import {displayTime,publishAt} from './net-sync.js?v=48';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=53';
+import {installLanguage,isEnglish,localized} from './english.js?v=55';
 import {createRecords} from './records.js?v=46';
 import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=54';
+import {englishHelp} from './help-en.js?v=55';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -14,12 +14,12 @@ import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=47';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
-import {chainPose,chainHold,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=54';
+import {chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=55';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=54';
+import {resize,render,setJobIcons} from './draw.js?v=55';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
 import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=47';
-import {isWalkStep,createWalk,approach,chainWalk} from './walk.js?v=52';
+import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=55';
 const $=s=>document.querySelector(s);
 const icons={
  gamepad:'<path d="M8 5h8c3 0 4 2 5 6l1 6a2.5 2.5 0 0 1-4 2l-3-3H9l-3 3a2.5 2.5 0 0 1-4-2l1-6c1-4 2-6 5-6Z"/><path d="M6 11h4M8 9v4m7-1h.3M18 10h.3" stroke-linecap="round"/>',
@@ -345,7 +345,7 @@ function setRole(i){
  else{ready(idx);toast(roles[me]+' に交代')}
 }
 const hitAt=()=>s.kind==='tower'?towerDeadline(s,beat):s.wave&&!beat?s.sec*s.wave.split:s.sec;
-const guideCue=()=>s.chainWait?chainPhase(s,elapsed):towerCue(s,elapsed);
+const guideCue=()=>towerCue(s,elapsed);
 const currentGuide=i=>towerDestination(s,steps[idx+1],beat,i);
 function lbWho(){
  const humans=net?seats():[me];
@@ -492,7 +492,7 @@ function badge(i,active,showIcons=true){
   return pictures+
     (tether?'<i class="link">'+svg('link')+'</i>線あり':icon('fan')+'扇誘導')
  }
- if(id==='dance')return i===s.baitTank?'無敵受け':chainHold(s,elapsed,i)?'鎖待ち':'中央待機';
+ if(id==='dance')return i===s.baitTank?'無敵受け':'中央待機';
  if(s.soloMark){
    const solo=i===s.tank,mark=solo?s.soloMark:s.groupMark;
    const where=s.id==='akh1'?(solo?mark+'上':'中央'):mark+'側';
@@ -593,7 +593,7 @@ function neutral(){
  const {l,c}=data,id=current();
  if(id==='chain')return '線とウォタガの位置を確認し、塔と扇に分かれてください。';
  if(id==='water')return '光った半面を避け、南北2組で頭割り。';
- if(id==='dance')return roles[s.baitTank]+'が東か西の外周へ誘導。誘導役以外の線付きは鎖が消えてから中央へ。';
+ if(id==='dance')return roles[s.baitTank]+'が東か西の外周へ誘導。残り7人は中央で待機。';
  if(id==='akh1')return 'MTは宵闇を誘導した側のマーカー上で単独受け。残り7人は中央で頭割り。';
  if(id==='akh2')return 'STの着地点を確認。中央とB・Dの中間で、STと残り7人に分かれます。';
  if(id==='bait')return '出現位置は'+ns(l.spawn)+'。数字マーカーで誘導。';
@@ -646,8 +646,6 @@ function hint(){
    if(beat===1)return '2発目は'+protectName()+'が必ず切れ、全員が'+ns(-data.c.n)+'へ吹き飛びます。次はSTの着地点を確認。';
    return flight[0].blocked?'1発目は'+ew(data.c.x)+'から。'+protectName()+'で防ぎます。2発目は'+ns(-data.c.n)+'へ吹き飛びます。':protectName()+(casts.guard===null?'未使用。':'の効果が1発目までに切れます。')+'1発目は'+ew(data.c.x)+'から'+ew(-data.c.x)+'へ、2発目は'+ns(-data.c.n)+'へ吹き飛びます。';
  }
- const hold=chainHold(s,elapsed,me);
- if(hold&&(guide||demo))return ns(hold[1])+'側で鎖の間隔を保つ。線が消えたら中央へ。';
  if(s.id==='wave2'&&marks.taken.has(me))return '青牙は解除済み。南北の大波の2列目を避けてからY字へ。';
  if(s.wave?.axis===0&&marks.taken.has(me))return '青牙は解除済み。オレンジの帯を避ける。'+(s.blast&&beat?'紫の砂時計にも注意。':'');
  return guide||state==='fail'||demo?s.guide(me,shortcut(s.p5?'lb':'guard'),protectName()):neutral();
@@ -726,7 +724,7 @@ function action(counted=false){
     else{clockText();toast(shortcut('lb')+' またはボタンでLB3を発動');return}
   }
   elapsed=hitAt();
-  if(demo&&!walk)live=(s.kind==='tower'||s.chainWait)?tween(origin,s.aim[me],elapsed/s.sec,me):[...s.aim[me]];
+  if(demo&&!walk)live=(s.kind==='tower'||s.id==='dance')?tween(origin,s.aim[me],elapsed/s.sec,me):[...s.aim[me]];
   judge();return;
  }
  if(state==='fail'){
@@ -770,7 +768,7 @@ function judge(){
  guard=remaining(casts,'guard',skillTime())>0;
  pickUp(live);
  const check=wingCheck(s,beat);
- const group=(s.kind==='tower'||s.chainWait)?botStart.map((p,i)=>botPose(p,i,elapsed/s.sec)):
+ const group=(s.kind==='tower'||s.id==='dance')?botStart.map((p,i)=>botPose(p,i,elapsed/s.sec)):
    guests.size?s.pos.map((p,i)=>i===me?live:occupant(i)?.p??p):undefined;
  if(!demo&&!flight&&!awaitingParty){
    const outcome=resolve(check,live,me,guard,beat,marks,damage,group,stackParty);
@@ -812,7 +810,7 @@ function judge(){
    facing=null;faceParty(steps,s.round,null);
  }
  // Carry actual positions across checkpoints, including early manual advances.
- botStart=(prev.kind==='tower'||prev.chainWait)?group.map(p=>[...p]):walk?walk.poses.slice():isWalkStep(s)?lastPoses.slice():prev.pos.slice();
+ botStart=(prev.kind==='tower'||prev.id==='dance')?group.map(p=>[...p]):walk?walk.poses.slice():isWalkStep(s)?lastPoses.slice():prev.pos.slice();
  walk=isWalkStep(s)?walk||beginWalk():null;
  elapsed=0;beat=0;guard=remaining(casts,'guard',stageBase)>0;tock=-1;
  if(!(prev.strips&&s.strips)&&!(prev.kind==='tower'&&s.kind==='tower')&&(!walk||!isWalkStep(prev)))dest=null;
@@ -920,7 +918,7 @@ function movement(dt){
 }
 function tween(start,end,t,i){
  if(s.id==='chain')return chainPose(start,end,t*s.sec);
- if(s.chainWait?.[i])return chainWalk(s,t*s.sec,i,start,end);
+ if(s.id==='dance')return approach(start,end,moveSpeed*t*s.sec);
  if(s.kind==='tower')return towerActor(s,steps[idx+1],beat,t*s.sec,i,start,approach);
  if(s.lines){
    // Start on the flash, with the same speed cap as player movement.
@@ -962,7 +960,7 @@ function advanceSegment(dt){
    moveGuests(dt);
    if(!lead){origin=[...live];ping(810);update()}else clockText();
  }else{
-   const manualLimit=s.kind==='tower'?Math.max(elapsed,hitAt()-.05):s.lb?s.sec*(s.lb.min+.08):s.skill?Math.max(elapsed,s.returnIn-2):Math.min(hitAt(),s.sec*(s.orbit||s.chainWait?1:.85));
+   const manualLimit=s.kind==='tower'?Math.max(elapsed,hitAt()-.05):s.lb?s.sec*(s.lb.min+.08):s.skill?Math.max(elapsed,s.returnIn-2):Math.min(hitAt(),s.sec*(s.orbit||s.id==='dance'?1:.85));
    const before=live,oldCue=guideCue();
    elapsed=(rate||flight)?Math.min(hitAt(),elapsed+dt):Math.min(manualLimit,elapsed+dt*(s.returnIn?1:2));
    if(demo&&canProtect(s,elapsed)&&casts.guard===null)casts.guard=stageBase+s.returnIn-2;
@@ -1251,9 +1249,9 @@ $('#help').onclick=()=>{
  <p>テイカーは攻略図を参考に、練習用に半径6mで判定します。オレンジの破線は着弾予定の円、北の赤い破線は欠片を巻き込む危険がある範囲です。自分が狙われた場合も考えて全員と距離を取ります。</p>
  <p>北は H1・H2・MT・ST、南は D1・D2・D3・D4。中央の2人が少し外側に出るように並びます。足元の金の鎖が線付きの目印です。</p>
  <p><strong>DPSの左右の決め方</strong>　線あり2人と線なし2人に分け、それぞれ番号の小さい方を西、大きい方を東とします。例えばD1・D2に線が付いたら、線ありは西がD1、東がD2。扇を誘導する線なしは西がD3、東がD4です。D3・D4に線が付いたときも、D2が東、D3が西の担当になります。</p>
- <p><strong>鎖の距離</strong>　線が付いてから7秒後に判定が始まり、14秒間続きます。線でつながった相手2人との距離をそれぞれ8〜26mに保ちます。8m未満または26m超で鎖が切れ、全員失敗になります。距離は攻略資料をもとにした目安です。移動ガイド中は10m以下または24m以上で線がオレンジに変わります。</p>
+ <p><strong>鎖の距離</strong>　この練習では線が付いてから7秒後に距離判定が始まり、ウォタガ着弾で終了します。線でつながった相手2人との距離をそれぞれ8〜26mに保ちます。8m未満または26m超で鎖が切れ、全員失敗になります。距離は攻略資料をもとにした目安です。移動ガイド中は10m以下または24m以上で線がオレンジに変わります。</p>
  <p><strong>塔の決め方</strong>　金の線をリボン型にします。リボンならそのまま、四角なら線付きタンクと東の線付きDPS、砂時計なら線付きタンクと西の線付きDPSが入れ替わります。移動ガイドはこの調整とウォタガの交代を反映した最終位置です。途中でD2とD3が互いの初期位置を踏む必要はありません。</p>
- <p>${statusImages(['water'])} はウォタガ。盤面では対象者2人に向かって、4方向から金色の矢印が集まります。ウィングでは片翼が光った側を避け、反対側で頭割りします。塔の着弾前に南北のウォタガを確認します。2人とも北か南なら、線なしの水持ちが同じ列の扇担当と南北を交代します。宵闇の舞踏技はボスから最も遠い人、続いて最も近い人が対象です。この練習では誘導タンクが東か西の外周で無敵を使って2回受ける配置を取ります。鎖はウォタガ着弾の約2秒後に消えます。誘導役以外の線付きはそれまで南北の間隔を保ち、鎖が消えたら中央へ。最後は誘導役以外の7人が中央で待機します。</p>
+ <p>${statusImages(['water'])} はウォタガ。盤面では対象者2人に向かって、4方向から金色の矢印が集まります。ウィングでは片翼が光った側を避け、反対側で頭割りします。塔の着弾前に南北のウォタガを確認します。2人とも北か南なら、線なしの水持ちが同じ列の扇担当と南北を交代します。宵闇の舞踏技はボスから最も遠い人、続いて最も近い人が対象です。この練習では誘導タンクが東か西の外周で無敵を使って2回受ける配置を取ります。ウォタガ着弾後も線は約2秒残りますが、この練習では距離判定はありません。誘導役以外の7人は着弾したら中央に集まります。</p>
  <p><strong>アク・モーン</strong>　1回目は宵闇を誘導した側のB（東）かD（西）のマーカー上でMTが単独受けし、残り7人は中央で頭割りします。2回目はSTがノックバック後の着地点に近いマーカーと中央の中間で単独受けし、残り7人は反対側のマーカーと中央の中間で頭割りします。続くモーン・アファーでは中央に8人で集合します。</p>
  <h3>時間結晶</h3>
  <p>初期配置では、パーティ欄の左から魔法、赤爪または青牙、リターンが並び、3人にはクワイタスも付きます。移動ガイドをオフにすると、担当名を隠してアイコンで判断できます。盤面の攻撃番号は白円の担当を示します。</p>
@@ -1782,7 +1780,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=54':'?v=54')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=55':'?v=55')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

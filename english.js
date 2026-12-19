@@ -530,11 +530,6 @@ HP・MPは表示例です|Sample HP and MP
 鎖切れ（遠すぎ）|Tether snapped (too far)
 鎖切れ（近・遠）|Tethers snapped (both limits)
 鎖の相手とはそれぞれ{}〜{}mを保ってください|Stay {1}–{2}m from each tether partner.
-鎖待ち|Hold
-北側で鎖の間隔を保つ|Keep your distance on the north side.
-南側で鎖の間隔を保つ|Keep your distance on the south side.
-線が消えたら中央へ|Move to center when the tethers fade.
-誘導役以外の線付きは鎖が消えてから中央へ|Tethered players other than the bait tank move to center once the tethers fade.
 線でつながった相手とは{}m以内を保ってください|Stay within {1}m of each tether partner.
 扇と線を分けます|Keep the cone away from the tether.
 左右の直線で頭割り|Stack in the two lanes.

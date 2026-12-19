@@ -1,8 +1,8 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=54';
+import {chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=55';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
 import {createMarkers,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=47';
-import {approach,chainWalk,createWalk,isWalkStep} from '../walk.js?v=52';
+import {approach,moveSpeed,createWalk,isWalkStep} from '../walk.js?v=55';
 import {freshCasts,remaining,cast,distanceBudget,skills} from '../actions.js?v=40';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
 import {acceptInput,chooseSeat,validPoint} from '../room.js?v=48';
@@ -175,7 +175,7 @@ export class Encounter{
    const a=this.humans.get(i);if(a)return a.p;
    if(this.walk)return this.walk.poses[i];
    if(s.id==='chain')return chainPose(p,s.pos[i],t);
-   if(s.chainWait?.[i])return chainWalk(s,t,i,p,s.pos[i]);
+   if(s.id==='dance')return approach(p,s.pos[i],moveSpeed*t);
    if(s.back)return mix(p,s.pos[i],wingProgress(t,1));
    if(s.kind==='tower')return towerActor(s,this.steps[this.idx+1],this.beat,t,i,p,approach);
    if(s.lines)return approach(p,s.pos[i],bladeSpeed*Math.max(0,t-this.guideSince-.07));
