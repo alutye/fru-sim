@@ -601,6 +601,9 @@ D（西）|D (W)
 時間結晶・初期配置|Crystallize Time
 エアロガ・ブリザガ|Aero & Blizzard
 ホーリー・砂時計|Unholy Darkness & hourglasses
+竜頭処理済み|Dragon head taken.
+北の欠片の手前へ|Stop just short of the northern fragment.
+次の大波に備える|Get ready for the next Tidal Light.
 竜頭処理|Dragon heads
 竜頭|Dragon heads
 東西の大波|E/W Tidal Light

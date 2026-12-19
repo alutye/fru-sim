@@ -1,10 +1,10 @@
 import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=50';
 import {displayTime,publishAt} from './net-sync.js?v=48';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=55';
+import {installLanguage,isEnglish,localized} from './english.js?v=56';
 import {createRecords} from './records.js?v=46';
 import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=55';
+import {englishHelp} from './help-en.js?v=56';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -14,11 +14,11 @@ import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=47';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
-import {chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=55';
+import {chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=56';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=55';
+import {resize,render,setJobIcons} from './draw.js?v=56';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=47';
+import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=56';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=55';
 const $=s=>document.querySelector(s);
 const icons={
@@ -241,8 +241,12 @@ function addHit(hit){
  try{localStorage.setItem(historyKey,JSON.stringify(historyLog))}catch{}
  ping(225,.22);toast('ダメ低　'+hit.source+'に被弾');
 }
-function pickUp(from){
- if(state!=='run'||!marks.collect(s.id,me,live,from))return;
+function pickUp(from,t0=elapsed){
+ if(state!=='run'||lead)return;
+ if(marks.takeHead(s,me,from,live,t0,elapsed)){
+   ping(1080,.12);update();return;
+ }
+ if(!marks.collect(s.id,me,live,from))return;
  ping(1080,.18);toast('白円を回収　青牙解除');update();
 }
 function resetRun(){
@@ -537,7 +541,11 @@ function members(){
  const mate=!realMode&&!lead&&a<4&&['clocks','aero','holy','head'].includes(s.id)?'<div class="minor">相方 '+roles[partner]+'</div>':'';
  const human=seats();
  const fieldRows=[];
- const active=roles.map((_,i)=>lead?[]:effects(s.id,data,i,beat,marks.taken.has(i)));
+ const active=roles.map((_,i)=>{
+   if(lead)return [];
+   const list=effects(s.id,data,i,beat,marks.taken.has(i));
+   return marks.heads.has(i)?list.filter(k=>k!=='claw'):list;
+ });
  const showEffects=active[0].includes('rewind')&&!s.returnIn&&s.id!=='place';
  $('#mini').innerHTML='<b>'+roles[me]+'</b><div class="status">'+badge(me,active[me],false)+'</div>'+mate;
  $('#members').innerHTML=roles.map((r,i)=>{
@@ -645,6 +653,11 @@ function hint(){
  if(flight){
    if(beat===1)return '2発目は'+protectName()+'が必ず切れ、全員が'+ns(-data.c.n)+'へ吹き飛びます。次はSTの着地点を確認。';
    return flight[0].blocked?'1発目は'+ew(data.c.x)+'から。'+protectName()+'で防ぎます。2発目は'+ns(-data.c.n)+'へ吹き飛びます。':protectName()+(casts.guard===null?'未使用。':'の効果が1発目までに切れます。')+'1発目は'+ew(data.c.x)+'から'+ew(-data.c.x)+'へ、2発目は'+ns(-data.c.n)+'へ吹き飛びます。';
+ }
+ if(s.intercept?.includes(me)&&marks.heads.has(me)){
+   const next=steps[idx+1];
+   const where=s.id==='head'?'次の大波に備える。':next.aim[me]===next.holy?'ホーリーの頭割りへ。':'北の欠片の手前へ。';
+   return '竜頭処理済み。'+(guide||demo?where:'');
  }
  if(s.id==='wave2'&&marks.taken.has(me))return '青牙は解除済み。南北の大波の2列目を避けてからY字へ。';
  if(s.wave?.axis===0&&marks.taken.has(me))return '青牙は解除済み。オレンジの帯を避ける。'+(s.blast&&beat?'紫の砂時計にも注意。':'');
@@ -961,7 +974,7 @@ function advanceSegment(dt){
    if(!lead){origin=[...live];ping(810);update()}else clockText();
  }else{
    const manualLimit=s.kind==='tower'?Math.max(elapsed,hitAt()-.05):s.lb?s.sec*(s.lb.min+.08):s.skill?Math.max(elapsed,s.returnIn-2):Math.min(hitAt(),s.sec*(s.orbit||s.id==='dance'?1:.85));
-   const before=live,oldCue=guideCue();
+   const before=live,previousTime=elapsed,oldCue=guideCue();
    elapsed=(rate||flight)?Math.min(hitAt(),elapsed+dt):Math.min(manualLimit,elapsed+dt*(s.returnIn?1:2));
    if(demo&&canProtect(s,elapsed)&&casts.guard===null)casts.guard=stageBase+s.returnIn-2;
    guard=remaining(casts,'guard',skillTime())>0;
@@ -976,10 +989,10 @@ function advanceSegment(dt){
    else if(flight)updateFlight();
    else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);}
    else{if(flyFrom){live=flyTo;flyFrom=null}movement(dt)}
-   if(state==='run')moveGuests(dt);
+   if(state==='run')moveGuests(dt,previousTime);
    if(checkChains())return;
    if(rate&&elapsed>=bladeSample(s)-1e-8)sampleBlade();
-   pickUp(before);
+   pickUp(before,previousTime);
    if(guideCue()!==oldCue)update();else clockText();
    if(awaitingParty){if(!walk.pending())judge()}
    else if(rate||flight){
@@ -990,6 +1003,7 @@ function advanceSegment(dt){
  }
 }
 function positionOK(poses){
+ if(s.intercept?.includes(me))return marks.heads.has(me);
  const target=currentGuide(me);
  if(target!==s)return !assess(target,live,me,guard)&&!areaHits(target,live,me).length;
  return !assess(wingCheck(s,beat),live,me,guard,s.id==='place'?1:beat,undefined,s.p5?poses:undefined);
@@ -1259,7 +1273,7 @@ $('#help').onclick=()=>{
  <p>赤氷と赤風は西から H1・MT・ST・D1・D2・D3・D4・H2 の優先順。北の紫線側にエラプ、対角にほかの青3人。赤氷は竜頭に当たった後、同じ側の北にエラプがいればホーリーの頭割りへ、いなければ北の欠片の手前へ走ります。</p>
  <p><strong>砂時計</strong>　6個の砂時計が、南北の黄線、線なし、紫線の順に2個ずつ発動します。発動済みの砂時計は最後のペアが終わるまで灰色で残ります。デバフ付与を0秒として、黄線は12秒、線なしは17秒、紫線は22秒で判定します。約2秒前にオレンジの円が出ます。着弾時に半径約12mの円の外へ出てください。</p>
  <p><strong>赤風</strong>　黄線の範囲が消えたら、南東は5時、南西は7時の外周へ。床のラグビーボール模様の先端に立ちます。青3人は赤風の少し内側で、対角のエラプに向けて並びます。緑の破線はノックバックの予想経路です。目標に入ると自分の位置に合わせて変わります。</p>
- <p><strong>竜頭</strong>　北から左右に分かれて円周を進みます。赤氷はB・Dの外側、赤風は無色の砂時計の着弾後に2・3の外側で鼻先に当たります。ガイドの水色の点線は竜頭の軌道、矢印は自分の移動先です。</p>
+ <p><strong>竜頭</strong>　北から左右に分かれて円周を進みます。赤氷はB・Dの外側、赤風は無色の砂時計の着弾後に2・3の外側で鼻先に当たります。練習では担当の竜頭の鼻先から約2.5m以内に一度入れば赤爪が消え、次の位置へ移動できます。ガイドの水色の点線は竜頭の軌道、矢印は自分の移動先です。</p>
  <p><strong>大波</strong>　東西と南北それぞれ4列。オレンジの帯の矢印は波が進む方向を示します。波自体の判定は、着弾時にオレンジの帯の外にいれば成功です。東西の2列目では紫の砂時計も避けてください。南北の4列目はリターンの設置位置も判定します。手動では1列ごとに位置を判定します。</p>
  <p><strong>デバフの秒数</strong>　時間結晶のデバフ付与から33秒後、南北の大波4列目と同時に足元を記録します。設置後は青い円が戻り先です。4秒後にテイカー、さらに3秒後にリターンが発動します。残り2秒または1秒で ${key('guard')} キーか画面下のボタンを押します。手動では残り2秒で止まります。</p>
  <p><strong>ホーリーウィング</strong>　リターンから約4秒後に東西から1発目、約8秒後に南北から2発目が来ます。光る両翼が出た側から反対側へ吹き飛びます。アムレン・堅実魔は6秒間有効で、1発目だけを防ぎます。2発目の着弾時には必ず効果が切れます。全員が南北の大波の進行方向へ、フィールドの半径分ほど吹き飛びます。場外に出た時点で練習が止まります。</p>
@@ -1269,7 +1283,7 @@ $('#help').onclick=()=>{
  <p>南北の大波の前半で白円を回収し、2列目の通過後、波の起点を正面にMT左・ST右・ほか6人は中央寄りにY字で設置します。設置後も青牙が残っていたら、リターン発動までに担当の白円を踏んでください。</p>
  <p>テイカーは波の起点を正面に、タンクは設置場所、D3・D4はタンクより内側です。H1左・H2右・D1左後・D2右後・D3左前・D4右前に散開する練習配置です。</p>
  <h3>この練習の範囲</h3>
- <p>非公式の位置取りドリルです。秒数・距離・範囲・ノックバックは練習用の目安です。砂時計の被弾と竜頭の接触は各場面の終了時の立ち位置で判定します。白円は練習用の接触地点に出ます。範囲攻撃は着弾時の位置で判定します。線の長さ、HP・火力・軽減、敵視の操作は判定しません。</p>
+ <p>非公式の位置取りドリルです。秒数・距離・範囲・ノックバックは練習用の目安です。竜頭は担当の処理中に移動しながらでも取れます。白円は練習用の接触地点に出ます。範囲攻撃は着弾時の位置で判定します。線の長さ、HP・火力・軽減、敵視の操作は判定しません。</p>
  <p>© SQUARE ENIX</p>
  <p>参考　<a href="https://tuufless.github.io/xivjp/ultimates/fru/04_gaia_and_shiva/" target="_blank" rel="noopener noreferrer">P4の配置図</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p4" target="_blank" rel="noopener noreferrer">ギミックの発動順</a>　<a href="https://note.com/zyoniokun/n/ncf6287dd46e8" target="_blank" rel="noopener noreferrer">処理マクロ</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/15884688/blog/5563704/" target="_blank" rel="noopener noreferrer">時間結晶の立ち位置</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/4323852/blog/5489153/" target="_blank" rel="noopener noreferrer">テイカー散開</a>　<a href="https://fuucdayo.com/battle/5758/" target="_blank" rel="noopener noreferrer">ギミック解説</a></p>`,'<button class="primary" id="got">閉じる</button>');
  $('#got').onclick=()=>dialog.close()
@@ -1366,7 +1380,7 @@ function stageActors(retryReturn=false){
    guests.set(key,next);
  }
 }
-function moveGuests(dt){
+function moveGuests(dt,previousTime=elapsed){
  for(const a of guests.values()){
    a.guard=remaining(a.casts,'guard',skillTime())>0;
    if(a.flight){
@@ -1381,7 +1395,7 @@ function moveGuests(dt){
    if(s.knock?.includes(a.role)&&elapsed<.42)continue;
    const before=a.p;
    moveActor(a,runBudget(dt,a.casts),s);
-   if(!lead&&marks.collect(s.id,a.role,a.p,before))members();
+   if(!lead&&(marks.takeHead(s,a.role,before,a.p,previousTime,elapsed)||marks.collect(s.id,a.role,a.p,before)))members();
  }
 }
 function nextActors(prev,group){
@@ -1480,7 +1494,7 @@ function streamView(now,poses){
  const stamp=performance.now();
  const countdown=pullUntil?Math.max(.001,(pullUntil-stamp)/1000):0;
  const shared={type:'view',at:stamp,countdown,pullId,links:linkList(),round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
-   taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
+   taken:[...marks.taken],heads:s.intercept?[...marks.heads]:undefined,roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  const personal=new Map();
  for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
      flight:a.flight,dest:a.dest,ack:a.ack,dir:a.dir});
@@ -1542,7 +1556,7 @@ function applyView(m){
  if(pendingJob&&(pendingJob.role!==me||pendingJob.code===jobs[me]))clearPendingJob();
  if(!visual||change||state!=='run')visual=m.poses;
  if(change||!marks)marks=createMarkers(data.c,me);
- marks.taken=new Set(m.taken);
+ marks.taken=new Set(m.taken);marks.heads=new Set(m.heads);
  if(fresh||state==='ready')records.stop();
  if(state==='run'&&(fresh||prior==='ready'||prior==='fail'||prior==='done'))beginStats(!!m.fullAttempt&&idx===0);
  if(damage&&(!oldDamage||oldDamage.index!==damage.index))addHit(damage);
@@ -1562,7 +1576,7 @@ function syncGuestTime(now){
  if(flight)beat=wingFrame(flight,elapsed).index;
 }
 function refreshGuest(change){
- const token=JSON.stringify([round,state,me,idx,s.soloMark,beat,guideCue(),!!lead,!!pullUntil,guard,lbUsed,[...marks.taken],roster,rate,remoteDown,jobs]);
+ const token=JSON.stringify([round,state,me,idx,s.soloMark,beat,guideCue(),!!lead,!!pullUntil,guard,lbUsed,[...marks.taken],[...marks.heads],roster,rate,remoteDown,jobs]);
  if(token!==viewKey){
    viewKey=token;$('#speed').value=String(rate);update();
    if(!realMode&&change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
@@ -1780,7 +1794,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=55':'?v=55')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=56':'?v=56')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

@@ -1,20 +1,37 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=47';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach} from './drill.js?v=56';
+
+// Closest distance in relative motion. Both player and nose move between
+// samples, so neither endpoint alone is enough to detect a crossing.
+function touches(from,to,center,next,radius){
+ const x=from[0]-center[0],y=from[1]-center[1];
+ const dx=to[0]-next[0]-x,dy=to[1]-next[1]-y;
+ const t=Math.min(1,Math.max(0,-(x*dx+y*dy)/(dx*dx+dy*dy||1)));
+ return Math.hypot(x+t*dx,y+t*dy)<=radius+1e-6;
+}
 
 // Use the same four assignments for the badges, movement and white circles.
 // A retry resets pickups but preserves the original draw.
 export function createMarkers(c,me){
  const slots=c.numbers,blue=slots.includes(me),taken=new Set();
+ // Ice and Wind have disjoint assignments. A new pull, retry or jump
+ // constructs fresh markers, without altering the shared step definitions.
+ const heads=new Set();
+ function takeHead(s,i,from,p,t0,t1){
+   if(!s.intercept?.includes(i)||heads.has(i))return false;
+   const side=Math.sign(s.aim[i][0]);
+   const start=dragonAt(s,t0/s.sec,side),end=dragonAt(s,t1/s.sec,side);
+   if(!start||!end||!touches(from,p,start.point,end.point,dragonReach))return false;
+   heads.add(i);
+   return true;
+ }
  function collect(id,i,p,from=p){
    const n=slots.indexOf(i);
    if(n<0||taken.has(i)||!orbVisible(id,n))return false;
-   // Swept contact prevents a low frame rate from skipping a small circle.
-   const [x,y]=orbs[n],dx=p[0]-from[0],dy=p[1]-from[1];
-   const t=Math.min(1,Math.max(0,((x-from[0])*dx+(y-from[1])*dy)/(dx*dx+dy*dy||1)));
-   if(dist(mix(from,p,t),orbs[n])>orbRadius+1e-6)return false;
+   if(!touches(from,p,orbs[n],orbs[n],orbRadius))return false;
    taken.add(i);
    return true;
  }
- return {blue,slots,taken,collect};
+ return {blue,slots,taken,collect,heads,takeHead};
 }
 export const marking=id=>['clocks','aero','holy','head','wave1','cross1','wave2','place','take2','return'].includes(id);
 export const orbVisible=(id,n)=>['holy','head'].includes(id)?n===0||n===3:['wave1','cross1','wave2','place','take2','return'].includes(id);
@@ -39,7 +56,7 @@ export function resolve(s,p,i,guard,beat,marks,damage,group,stackParty){
  if(hits.length&&damage)return {error:'ダメ低中に再被弾',cause:hits[0]};
  if(hits.length)return {hit:{source:hits[0],point:[...p],step:s.label,role:i}};
  if(stack)return {};
- return {error:assess(s,p,i,guard,beat,hits,group)};
+ return {error:assess(s,p,i,guard,beat,hits,group,marks?.heads?.has(i))};
 }
 
 // XIVJP describes roughly half a field. One arena radius is the drill estimate.

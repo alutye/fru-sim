@@ -137,6 +137,8 @@ function glassPairs(u){
 // One continuous practice orbit. The point being followed is the nose.
 // Clockwise is east from north. White circles stay at the contact points.
 export const dragonRadius=12*metre;
+// Practice allowance around the moving nose, independent of the orbit radius.
+export const dragonReach=2.5*metre;
 const iceAngle=Math.PI/2,windAngle=3*Math.PI/4;
 const atAngle=(side,angle,radius=dragonRadius)=>[side*radius*Math.sin(angle),-radius*Math.cos(angle)];
 export const orbs=[atAngle(1,iceAngle),atAngle(1,windAngle),atAngle(-1,windAngle),atAngle(-1,iceAngle)];
@@ -381,7 +383,7 @@ export function build(mode,caseData,method){
    add('aero','エアロガ・ブリザガ',2,set1,i=>ice(i)?(waiting(i)?'自分側の北にエラプあり。竜頭に当たったらホーリーへ。':'自分側の北にエラプなし。竜頭に当たったらすぐ北へ。'):
     wind(i)?'黄線の範囲が消えたら'+(side(i)<0?'7':'5')+'時の外周へ。ラグビーボール模様の先端で'+(i===caster?'青3人が飛ぶまで止まる。':'一人で受ける。'):
     k(i)===4?'外周にエラプを捨てる。欠片から離れ、飛んでくる3人を待つ。':'黄線の範囲が消えたら'+(u===1?'7':'5')+'時の赤風の少し内側へ。赤風と北'+ew(u)+'のエラプを結ぶ直線上に重なる。',
-    i=>wind(i)||riders.includes(i)?5:ice(i)?7:10,
+    i=>wind(i)||riders.includes(i)?5:ice(i)?dragonReach:10,
     {caster,riders,winds:order.slice(2,4),land,launch,intercept:order.slice(0,2),eruption});
    const pre=all(i=>wind(i)?[13*side(i),83]:ice(i)&&!waiting(i)?[-8*u,-80]:ht(i));
    add('holy','ホーリー・砂時計',3,pre,i=>wind(i)?'エアロガ後は南寄りに退避。無色の砂時計が消えるのを待つ。':
@@ -389,7 +391,7 @@ export function build(mode,caseData,method){
     {aim:all(i=>hgroup.includes(i)?holy:pre[i]),knock:riders,land,holy});
    const north=stack(hgroup,[u*4,-80],7);
    const avoid=all(i=>wind(i)?orbs[side(i)>0?1:2]:hgroup.includes(i)?north(i):[-u*9,-80]);
-   add('head','竜頭処理',2,avoid,i=>wind(i)?'無色の着弾後、南'+ew(side(i))+'の'+(side(i)>0?'2':'3')+'の外側で小さい竜頭の鼻先に当たる。':'北の欠片側へ寄り、紫の砂時計から離れる。東西の大波の向きを確認。',i=>wind(i)?7:16,
+   add('head','竜頭処理',2,avoid,i=>wind(i)?'無色の着弾後、南'+ew(side(i))+'の'+(side(i)>0?'2':'3')+'の外側で小さい竜頭の鼻先に当たる。':'北の欠片側へ寄り、紫の砂時計から離れる。東西の大波の向きを確認。',i=>wind(i)?dragonReach:16,
     {aim:all(i=>wind(i)?avoid[i]:[0,-80]),intercept:order.slice(2,4)});
    const safeSide=(i,lead)=>[lead,wind(i)?84:-86];
    const lane=(i,v)=>{
@@ -461,7 +463,7 @@ export function areaHits(s,p,i,beat=1,group){
 }
 // The guide is one example. Judge the assigned tower, the actual cleaves,
 // the real jump target and the projected launch before using any fallback.
-function formationError(s,p,i,group){
+function formationError(s,p,i,group,headTaken){
  const aim=s.aim[i],gap=dist(p,aim);
  const near=r=>gap<=r+1e-6;
  const sameSide=p[0]*aim[0]>0,sameRow=p[1]*aim[1]>0;
@@ -479,7 +481,7 @@ function formationError(s,p,i,group){
    const positions=(group||s.pos).slice();positions[i]=p;
    return takerError(positions,s.taker);
  }
- if(s.intercept?.includes(i))return near(9)?'':'竜頭の鼻先に届いていません';
+ if(s.intercept?.includes(i))return headTaken||near(dragonReach)?'':'竜頭の鼻先に届いていません';
  if(s.id==='aero'&&(i===s.caster||s.riders.includes(i))){
    const red=i===s.caster?p:group?.[s.caster]??s.aim[s.caster],blue=i===s.caster?s.launch:p;
    const landing=aeroLanding(s,i,p,group);
@@ -519,14 +521,14 @@ function formationError(s,p,i,group){
  if(['holy','bait'].includes(s.id)&&dist(p,fragment)<30)return '北の欠片に近すぎます';
  return '担当位置から外れています';
 }
-export function assess(s,p,i,guard,beat=1,hits,group){
+export function assess(s,p,i,guard,beat=1,hits,group,headTaken=false){
  hits??=areaHits(s,p,i,beat,group);
  if(s.skill&&!guard) return 'ノックバック対策が未発動';
  if(Math.hypot(...p)>arenaRadius+1e-6)return 'フィールドの外です';
  if(hits.length&&s.taker===undefined)return hits[0]+'に被弾';
  if(s.p5)return finalError(s,p,i,group);
  if(s.wave&&(s.id!=='place'||beat===0))return '';
- return formationError(s,p,i,group);
+ return formationError(s,p,i,group,headTaken);
 }
 export function startPoint(s,i,prev){
  if(s.initial)return s.initial[i];

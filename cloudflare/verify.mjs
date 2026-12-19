@@ -1,6 +1,6 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
-import {chainPhase} from '../drill.js?v=55';
+import {chainPhase,dragonAt,dragonReach,assess} from '../drill.js?v=56';
 import {Encounter} from './engine.mjs';
 import {towerAim,towerCue} from '../p5.js?v=47';
 function practice(mode,options={}){
@@ -193,3 +193,50 @@ const casting=practice('p5'),castTime=casting.lead;
 cmd(casting,0,'countdown',{seconds:3});casting.advance(3);
 assert.ok(casting.active&&castTime>0);assert.equal(casting.lead,castTime);
 console.log('Minimum range, host controls, wall-clock countdown, guest cancellation, stale message rejection, resume, retry, migration and P5 cast passed.');
+
+// Red Ice and Red Wind may leave their side as soon as their head is taken.
+// Test a real moving player, a spectator's view, jumps, misses and retries.
+for(const phase of ['aero','head'])for(const sign of [-1,1]){
+ const r=practice('crystal');
+ const idx=r.steps.findIndex(s=>s.id===phase);
+ const jump=()=>{cmd(r,0,'jump',{idx});cmd(r,0,'start')};
+ jump();
+ const s=r.step,i=s.intercept.find(j=>Math.sign(s.aim[j][0])===sign);
+ const other=s.intercept.find(j=>j!==i);
+ for(const j of r.roster)r.humans.get(j).p=s.pos[j].slice();
+ const at=(time,side=sign)=>dragonAt(s,time/s.sec,side).point;
+ const start=at(.4),finish=at(.45),marks=r.marks;
+ const outsider=r.roster.find(j=>!s.intercept.includes(j));
+ assert.equal(marks.takeHead(s,outsider,start,finish,.4,.45),false);
+ assert.equal(marks.takeHead(s,other,start,finish,.4,.45),false);
+ // Both sampled endpoints can miss even when a path crosses the nose.
+ const offset=(p,x,y)=>[p[0]+x,p[1]+y];
+ assert.equal(marks.takeHead(s,i,offset(start,-2,dragonReach+.1),offset(finish,2,dragonReach+.1),.4,.45),false);
+ assert.equal(marks.takeHead(s,i,offset(start,-2,dragonReach-.05),offset(finish,2,dragonReach-.05),.4,.45),true);
+ assert.equal(marks.takeHead(s,i,start,finish,.4,.45),false);
+ jump();
+ assert.ok(!r.marks.heads.size);
+ for(const j of r.roster)r.humans.get(j).p=r.step.pos[j].slice();
+ r.humans.get(i).p=at(0);
+ r.advance(.05);
+ assert.ok(r.marks.heads.has(i));
+ assert.ok(r.view(other,0,r.poses(),[]).heads.includes(i));
+ cmd(r,i,'move',{seq:1,dest:[0,0]});
+ r.advance(1);r.advance(.9);
+ assert.ok(r.active&&r.idx===idx&&r.marks.heads.has(i));
+ assert.deepEqual(r.poses()[i],[0,0]);
+ r.advance(.1);
+ assert.ok(r.active&&r.idx===idx+1);
+ jump();
+ for(const j of r.roster)r.humans.get(j).p=r.step.pos[j].slice();
+ r.humans.get(i).p=[0,0];
+ r.advance(1);r.advance(1);
+ assert.equal(r.state,'fail');
+ assert.match(r.failure.error,/竜頭/);
+ cmd(r,0,'start');
+ assert.ok(!r.marks.heads.size&&r.step.id===phase);
+ const endpoint=at(s.sec);
+ assert.equal(assess(s,offset(endpoint,sign*dragonReach,0),i,false),'');
+ assert.match(assess(s,offset(endpoint,sign*(dragonReach+.01),0),i,false),/竜頭/);
+}
+console.log('Moving dragon noses, both assignments and sides, near misses, room views and retry reset passed.');

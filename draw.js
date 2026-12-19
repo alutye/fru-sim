@@ -1,11 +1,11 @@
-import {localized} from './english.js?v=55';
+import {localized} from './english.js?v=56';
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=43';
 import {fixedWindow,guideYaw,towerAim} from './p5.js?v=47';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=47';
-import {marking,orbVisible,wingIndex} from './practice.js?v=47';
+import {marking,orbVisible,wingIndex} from './practice.js?v=56';
 import {chainLinks,chainPhase,roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=55';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=56';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -692,15 +692,17 @@ export function render(v){
  }
  if(s.p5)finalHazards(v,finalTools());else hazards(v);
  const {marks,damage,flight}=v;
- const aim=s.kind==='tower'?towerAim(s,v.steps?.[idx+1],v.beat,v.q*s.sec,me):
-   s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me];
+ const cleared=s.intercept?.includes(me)&&marks?.heads?.has(me);
+ const nextAim=cleared?v.steps?.[idx+1]?.aim?.[me]:null;
+ const aim=nextAim??(s.kind==='tower'?towerAim(s,v.steps?.[idx+1],v.beat,v.q*s.sec,me):
+   s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me]);
  if(flight&&!v.realMode)flightTrace(flight,poses[me],v.q*s.sec);
  if(damage)damagePin(damage.point);
  const pickup=s.pickup?.[me]&&marks&&!marks.taken.has(me)?s.pickup[me]:null;
  if((v.target??true)&&!flight&&(pickup||!s.wave||s.id==='place')&&aim){
    if(pickup){
      if(dist(poses[me],pickup)>10)destination(poses[me],pickup,time,false,orbRadius,true,show);
-   }else destination(poses[me],aim,time,inside,typeof s.radius==='function'?s.radius(me):s.radius,false,show);
+   }else destination(poses[me],aim,time,nextAim?dist(poses[me],aim)<=10:inside,typeof s.radius==='function'?s.radius(me):s.radius,false,show);
  }
  if(dest){circle(dest,3,null,'#fff',.4);circle(dest,1,'#fff')}
  if(['chain','take','water'].includes(s.id)){

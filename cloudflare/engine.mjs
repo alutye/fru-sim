@@ -1,7 +1,7 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=55';
+import {chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=56';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
-import {createMarkers,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=47';
+import {createMarkers,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=56';
 import {approach,moveSpeed,createWalk,isWalkStep} from '../walk.js?v=55';
 import {freshCasts,remaining,cast,distanceBudget,skills} from '../actions.js?v=40';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
@@ -226,7 +226,7 @@ export class Encounter{
    if(remainingTime<=1e-9){this.judge();continue}
    const untilSample=bladeSample(s)-this.elapsed;
    const dt=Math.min(budget,.05,remainingTime,this.lead?Infinity:untilChain(s,this.elapsed),!this.lead&&untilSample>1e-8?untilSample:Infinity);
-   const from=this.clock,preparing=this.lead>0;
+   const from=this.clock,previousTime=this.elapsed,preparing=this.lead>0;
    if(preparing)this.lead=this.lead-dt<1e-9?0:this.lead-dt;
    else this.elapsed+=dt;
    budget-=dt;
@@ -239,7 +239,10 @@ export class Encounter{
     }else if(!s.knock?.includes(a.role)||this.elapsed>=.42){
      const before=a.p;
      moveActor(a,distanceBudget(movementSpeed(s),dt,a.casts,from,this.clock),s);
-     if(!this.lead)this.marks.collect(s.id,a.role,a.p,before);
+     if(!preparing){
+      this.marks.takeHead(s,a.role,before,a.p,previousTime,this.elapsed);
+      this.marks.collect(s.id,a.role,a.p,before);
+     }
     }
    }
    if(preparing)continue;
@@ -299,7 +302,7 @@ export class Encounter{
   return {type:'view',at,links,round:this.round,mode:this.mode,fullAttempt:this.fullAttempt,jobs:this.jobs,
    idx:this.idx,lbUsed:this.lbUsed,facing:this.facing,soloMark:this.step.soloMark,elapsed:this.elapsed,beat:this.beat,
    rate:this.rate,lead:this.lead,countdown:this.countdown,pullId:this.pullId,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
-   roster:this.roster,taken:[...this.marks.taken],failure:this.failure,repeatPattern:this.repeatPattern,
+   roster:this.roster,taken:[...this.marks.taken],heads:this.step.intercept?[...this.marks.heads]:undefined,failure:this.failure,repeatPattern:this.repeatPattern,
    downs:[...this.players.values()].filter(p=>p.damage).map(p=>p.role),
    me:a.role,guard:remaining(a.casts,'guard',this.clock)>0,casts:a.casts,damage:a.damage,
    returnPoint:a.back,flight:a.flight,dest:a.dest,ack:a.ack,dir:a.dir,data:this.data,owner:this.owner===id};
