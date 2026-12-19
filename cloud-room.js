@@ -3,7 +3,7 @@ import {linkClock} from './net-sync.js?v=48';
 import {validCode,roomCode} from './room.js?v=48';
 
 // Public Workers endpoint. Invitations carry only a random room code.
-export const cloudEndpoint='';
+export const cloudEndpoint='https://fru-sim-rooms.alutye.workers.dev';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const cloudCode=value=>/^CF/.test(roomCode(value))&&validCode(roomCode(value).slice(2));
 const makeCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>alphabet[n&31]).join('');
