@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
 <meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
-<link rel="stylesheet" href="./style.css?v=36">
+<link rel="stylesheet" href="./style.css?v=37">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -44,6 +44,7 @@
   <div class="prefbody">
    <div class="pref"><label for="speed">再生速度</label><div class="select"><select id="speed" aria-label="再生速度"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="0">手動</option></select></div></div>
    <div class="pref"><label for="guide">移動ガイド</label><button id="guide" role="switch" aria-checked="true" aria-label="移動ガイド"><span></span></button></div>
+   <div class="pref"><label for="fieldDebuffs">盤面デバフ</label><div class="select"><select id="fieldDebuffs"><option value="self">自分のみ</option><option value="all">全員</option><option value="off">非表示</option></select></div></div>
    <div class="pref config"><button id="setup" class="fine" title="出題条件を指定"><i data-icon="dice"></i><span>パターン設定</span></button><button class="fine" id="roll" aria-label="配置を再抽選" title="配置を再抽選"><i data-icon="shuffle"></i></button></div>
   </div>
  </section>
@@ -61,23 +62,40 @@
     <button id="turnRight" title="右を向く" aria-label="右を向く">↷</button>
     <button id="mouseSettings" title="マウス設定" aria-label="マウス設定"><i data-icon="tune"></i></button>
    </div>
-   <span id="autoRunState" hidden role="status">オートラン</span>
-   <button id="sprint" type="button" hidden><img src="./status/sprint.png" width="30" height="30" alt="" draggable="false"><span id="sprintLabel">スプリント</span></button>
+   <div id="fieldDock">
+    <span id="autoRunState" hidden role="status">オートラン</span>
+    <div id="fieldStatus" aria-hidden="true"></div>
+   </div>
+   <div id="barDock">
+    <button type="button" id="barMode" aria-label="クロスホットバー" aria-pressed="false" title="クロスホットバーに切り替え">XHB</button>
+    <div id="hotbar" role="group" aria-label="アクション">
+     <button type="button" class="crossOnly trigger" id="triggerL" aria-label="L2 切り替え" title="L2 ／ 2回押しでダブルクロスホットバー">L2</button>
+     <button type="button" class="crossOnly trigger" id="triggerR" aria-label="R2 切り替え" title="R2 ／ 2回押しでダブルクロスホットバー">R2</button>
+     <span id="setLabel" class="crossOnly" role="status"></span>
+    <button id="sprint" data-face="△" type="button" disabled aria-label="スプリント">
+     <img src="./status/sprint.png" width="44" height="44" alt="" draggable="false">
+     <kbd></kbd><span id="sprintLabel" class="cooldown"></span><span class="activeTime"></span>
+    </button>
+    <button id="protect" data-face="□" type="button" disabled aria-label="アームズレングス">
+     <img id="protectIcon" src="./status/arms-length.png" width="44" height="44" alt="" draggable="false">
+     <kbd></kbd><span id="protectLabel" class="cooldown"></span><span class="activeTime"></span>
+    </button>
+    <button id="useLB" data-face="○" type="button" disabled aria-label="リミットブレイク LB3">
+     <img src="./status/limit-break.png" width="44" height="44" alt="" draggable="false">
+     <kbd></kbd><span class="lbText">LB</span>
+    </button>
+    </div>
+   </div>
    <div id="akhCast" hidden></div>
    <div id="mini"></div>
    <div id="exaDir" aria-label="発光した組の進行方向" hidden></div>
    <button id="damage" hidden title="被弾記録を確認">ダメ低</button>
    <div id="notice" role="status"></div>
    <div id="limit" hidden>
-    <button class="fine" type="button" id="useLB" disabled aria-label="リミットブレイク LB3">
-     <img src="./status/limit-break.png" width="32" height="32" alt="" draggable="false">
-     <span>LB3 <kbd></kbd></span>
-    </button>
     <div id="limitInfo" hidden><span id="limitName" role="status"></span><div class="limitTrack"><div></div><b></b></div></div>
    </div>
    <div id="shield" hidden>
     <span id="returnClock" role="timer"><img src="./status/rewind.png" alt="" width="22" height="21"><span id="returnLabel">リターン</span> <b id="returnSec"></b> 秒</span>
-    <button id="protect" class="fine"><img id="protectIcon" src="./status/arms-length.png" width="30" height="30" alt="" draggable="false"><span id="protectLabel"></span></button>
    </div>
    <div id="float" hidden></div>
   </div>
@@ -111,5 +129,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=36"></script>
+<script type="module" src="./app.js?v=37"></script>
 </body></html>

@@ -1,15 +1,15 @@
-// Keyboard codes refer to physical keys. Guard and LB never overlap in a phase.
+// Guard and LB can share a key. LB has priority on LB checkpoints.
 export const actions={
  up:'前進',left:'左へ移動',down:'後退',right:'右へ移動',
  guard:'アムレン・堅実魔',lb:'リミットブレイク',sprint:'スプリント',
- go:'開始・停止・手動判定',pause:'一時停止',restart:'最初から',
+ go:'開始・停止・手動判定',pause:'一時停止',restart:'最初から',retry:'同じ配置でやり直し',phase:'P4・P5 切替',
  turnLeft:'左に回転',turnRight:'右に回転',reset:'北向きに戻す',focus:'自分を中央に',
  zoomFar:'ズームアウト',zoomNear:'ズームイン'
 };
 export const groups=[
  ['移動',['up','left','down','right']],
  ['アクション',['guard','lb','sprint']],
- ['練習',['go','pause','restart']],
+ ['練習',['go','pause','restart','retry','phase']],
  ['カメラ',['turnLeft','turnRight','reset','focus','zoomFar','zoomNear']]
 ];
 export const vectors=new Map([['up',[0,-1]],['down',[0,1]],['left',[-1,0]],['right',[1,0]]]);
@@ -20,7 +20,7 @@ export const defaults={
    guard:['KeyF'],lb:['KeyF'],sprint:['Shift'],go:['Space'],pause:['Escape'],restart:['KeyR'],
    turnLeft:['KeyQ'],turnRight:['KeyE'],reset:['KeyC'],zoomFar:['Minus','NumpadSubtract'],zoomNear:['Equal','NumpadAdd']
  },
- pad:{go:[0,9],pause:[1],guard:[2],lb:[2],sprint:[3],zoomFar:[4],zoomNear:[5],focus:[10],reset:[11]}
+ pad:{go:[0,9],pause:[1],retry:[2],phase:[3],guard:[6],lb:[6],sprint:[7],zoomFar:[4],zoomNear:[5],focus:[10],reset:[11]}
 };
 const symbols={
  ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Space:'Space',Escape:'Esc',Shift:'Shift',
@@ -42,6 +42,10 @@ export function keyCode(e){
 function shared(a,b){
  return (a==='guard'&&b==='lb')||(a==='lb'&&b==='guard');
 }
+export function allowedPadButton(id,code){
+ return Number.isInteger(code)&&code>=0&&code<padNames.length&&
+   (code>=4||!['reset','focus','zoomFar','zoomNear'].includes(id));
+}
 function valid(profile,device){
  const schema=defaults[device];
  if(!profile||Object.keys(profile).length!==Object.keys(schema).length)return false;
@@ -52,7 +56,7 @@ function valid(profile,device){
    for(const code of codes){
      if(device==='keyboard'){
        if(typeof code!=='string'||!keyName(code)||id==='restart'&&code==='Shift')return false;
-     }else if(!Number.isInteger(code)||code<0||code>=padNames.length)return false;
+     }else if(!allowedPadButton(id,code))return false;
      const other=owners.get(code);
      if(other&&!shared(id,other))return false;
      owners.set(code,id);
@@ -64,6 +68,18 @@ const storageKey='fru.keybinds.v1';
 export function loadBindings(){
  let saved;
  try{saved=JSON.parse(localStorage.getItem(storageKey))}catch{}
+ // Older profiles bound X and Y to skills. Reserve ABXY for practice
+ // controls on migration and keep non-conflicting custom shoulder mappings.
+ if(saved?.pad&&typeof saved.pad==='object'&&!Object.hasOwn(saved.pad,'phase')){
+   const old=saved.pad,next=structuredClone(defaults.pad);
+   for(const id of ['zoomFar','zoomNear','focus','reset','guard','lb','sprint']){
+     const code=old[id]?.[0];
+     if(!Number.isInteger(code)||code<4||code===9)continue;
+     const change=propose(next,'pad',id,0,code);
+     if(change.next)Object.assign(next,change.next);
+   }
+   saved.pad=next;
+ }
  return Object.fromEntries(Object.keys(defaults).map(device=>[device,
    structuredClone(valid(saved?.[device],device)?saved[device]:defaults[device])]));
 }

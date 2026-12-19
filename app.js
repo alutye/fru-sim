@@ -1,6 +1,8 @@
-import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames} from './bindings.js?v=36';
-import {editBindings} from './key-settings.js?v=36';
-import {padReader} from './gamepad.js?v=36';
+import {loadBar,idleBar,barActions,setNames,slots} from './xhb.js?v=37';
+import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=37';
+import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames} from './bindings.js?v=37';
+import {editBindings} from './key-settings.js?v=37';
+import {padReader} from './gamepad.js?v=37';
 import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=36';
 import {lbOpen,bladeSpeed,bladeClock,faceParty} from './p5.js?v=36';
 import {installJobPins} from './pins.js?v=22';
@@ -9,10 +11,12 @@ import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,s
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
 import {resize,render,setJobIcons} from './draw.js?v=34';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {createMarkers,marking,resolve,immunityAfterReturn,wingPath,wingFrame,wingProgress} from './practice.js?v=30';
+import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=30';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
 const $=s=>document.querySelector(s);
 const icons={
+ focus:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/>',
+ run:'<circle cx="15" cy="4" r="2"/><path d="m4 11 4-4 5 1 3 5 5-1M13 8l-3 6 5 3-1 5M10 14l-4 5H2"/>',
  keyboard:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M6 12h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M8 15.5h8"/>',
  north:'<circle cx="12" cy="12" r="9.5"/><path d="M12 5 8 17l4-3 4 3Z" fill="currentColor" stroke="none"/>',
  sword:'<path d="m6 18 4-4m-7 2 5 5m-1-9 5 5m-3-3 8-10 5-2-2 6-9 8M3 21l2-2"/>',
@@ -42,6 +46,12 @@ const icon=id=>'<i>'+svg(id)+'</i>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=svg(el.dataset.icon));
 const dialog=$('#dialog'),game=$('#game'),list=$('#list'),btn=$('#go');
 const camera=createCamera();
+const fieldStatus=$('#fieldStatus');
+const fieldChoice=$('#fieldDebuffs'),fieldKey='fru-field-debuffs-v1';
+try{
+ const saved=localStorage.getItem(fieldKey);
+ if(['all','self','off'].includes(saved))fieldChoice.value=saved;
+}catch{}
 let bindings=loadBindings(),p4Keys,p5Keys;
 const key=id=>keyName(bindings.keyboard[id][0]);
 const padKey=id=>bindings.pad[id].map(code=>padNames[code]).join(' または ');
@@ -51,17 +61,17 @@ function showBindings(){
  p4Keys=keyboardMap(bindings.keyboard,false);
  p5Keys=keyboardMap(bindings.keyboard,true);
  const zoom=['zoomFar','zoomNear'].map(id=>padKey(id).split(' ')[0]).join('・');
- padHint='パッド接続中　左 移動 ／ 右 回転 ／ '+zoom+' ズーム';
+ padHint='左スティックで移動 ／ 右スティックで視点 ／ '+zoom+' ズーム';
  $('.kbMove .keys').replaceChildren(...directions.map(id=>{
    const cap=document.createElement('kbd');cap.textContent=key(id);return cap;
  }));
  $('#goKey').textContent=key('go');
- $('#useLB kbd').textContent=key('lb');
  $('#useLB').setAttribute('aria-label','リミットブレイク LB3 ['+key('lb')+']');
- $('#sprintLabel').textContent='スプリント ['+key('sprint')+']';
+ $('#sprint').setAttribute('aria-label','スプリント ['+key('sprint')+']');
  for(const [selector,id] of [['#useLB','lb'],['#sprint','sprint'],['#protect','guard'],['#go','go']]){
    const codes=bindings.keyboard[id].map(code=>code.replace(/^(Key|Digit)/,''));
    $(selector).setAttribute('aria-keyshortcuts',codes.join(' '));
+   if(id!=='go')$(selector+' kbd').textContent=key(id);
  }
  for(const [name,id] of [['turnLeft','turnLeft'],['turnRight','turnRight'],['resetCam','reset'],['zoomNear','zoomNear'],['zoomFar','zoomFar']]){
    const button=$('#'+name);
@@ -71,26 +81,36 @@ function showBindings(){
  game.setAttribute('aria-label','練習盤面。左ドラッグで視点、右ドラッグで向きと視点を回転。左右同時押しで前進。'+directions.map(key).join('・')+' または左スティックで移動、'+key('reset')+'で北に戻す');
 }
 let mode=new URLSearchParams(location.search).get('phase')==='5'?'p5':'song',me=4,opts={...defaults},data=generate(opts,me),steps=build(mode,data);
+let practiceStart=0,lastP4='song';
 let state='ready',idx=0,s,elapsed=0,beat=0,rate=1,guide=true,sound=false,guard=false,demo=false;
 let counters=[],lbUsed=-1;
 const keys=new Map();
 let results=[],live,origin,botStart,dest=null,last=performance.now(),tock=-1,returnPoint=null,flyFrom=null,flyTo=null,groupFrom=null,streak=0,audio,toastId;
 const current=()=>s.id;
-let marks,damage=null,failure=null,flight=null,guardUntil=0;
+let marks,damage=null,failure=null,flight=null;
 let walk=null,lastPoses=null,awaitingParty=false;
 const leadSeconds=2;
 let lead=0,repeatPattern=false;
-let sprintEnd=null,facing=null;
-function activateSprint(){
- if(!s.lines||state!=='run'||lead||sprintEnd!==null||demo||!rate)return;
- if(visitor()){input({type:'sprint'});return}
- sprintEnd=bladeClock(s,elapsed/s.sec)+10;
+let facing=null,casts=freshCasts(),stageBase=0,frameStart=0;
+const skillTime=()=>stageBase+elapsed-lead;
+const usable=()=>!demo&&(state==='run'||state==='ready'&&!visitor());
+function shieldPath(path){
+ // Once the first push has started, neither push can be changed.
+ return path&&elapsed<wingTiming.hits[0]?wingPath(path[0].from,data.c,elapsed+skills.guard.duration):path;
 }
-$('#sprint').onclick=activateSprint;
-function runBudget(dt,end){
- if(!s.lines)return moveSpeed*dt;
- const bonus=end===null?0:Math.max(0,Math.min(dt,end-bladeClock(s,elapsed/s.sec)+dt));
- return bladeSpeed*(dt+.3*bonus);
+function useAction(id){
+ if(dialog.open||!usable()||cooldown(casts,id,skillTime()))return;
+ if(state==='ready')action();
+ if(state!=='run')return;
+ if(visitor()){input({type:id});return}
+ if(!cast(casts,id,skillTime()))return;
+ if(id==='guard'){guard=true;flight=shieldPath(flight);if(flight)update()}
+ clockText();ping(id==='guard'?960:760)
+}
+$('#sprint').onclick=()=>useAction('sprint');
+$('#protect').onclick=()=>useAction('guard');
+function runBudget(dt,actorCasts){
+ return distanceBudget(s.lines?bladeSpeed:moveSpeed,dt,actorCasts,frameStart,skillTime());
 }
 function snapshotFacing(){
  if(s.tick!==4||facing!==null)return;
@@ -137,12 +157,13 @@ function toast(str){
  if(str)toastId=setTimeout(()=>$('#notice').textContent='',1550)
 }
 function ready(at=0,run=false,keep=false){
+ if(!run)practiceStart=at;
  const retryReturn=!!flight&&run&&steps[at].skill;
  resetMotion();lbUsed=-1;idx=at;s=steps[idx];elapsed=0;beat=0;guard=s.id==='wings';tock=-1;
- flight=null;failure=null;guardUntil=guard?immunityAfterReturn(2):0;
+ flight=null;failure=null;stageBase=0;casts=freshCasts(guard);
  lead=!run&&(at===0||s.id==='chain'||s.id==='clocks')?leadSeconds:0;
  repeatPattern=keep;
- sprintEnd=facing=null;
+ facing=null;
  if(s.lines&&!run)faceParty(steps,s.round,null);
  if(damage&&at<=damage.index)damage=null;
  results.length=Math.min(results.length,at);
@@ -156,7 +177,7 @@ function ready(at=0,run=false,keep=false){
  lastPoses=botStart;awaitingParty=false;
  walk=isWalkStep(s)?beginWalk():null;
  live=[...botStart[me]];origin=[...live];state=run?'run':'ready';
- if(s.back)flight=wingPath(live,data.c,guardUntil);
+ if(s.back)flight=wingPath(live,data.c,remaining(casts,'guard',stageBase));
  stageActors(retryReturn);toast('');update();
 }
 let mouseForward=false,autoRun=false;
@@ -239,16 +260,28 @@ function issueLB(i){
  lbUsed=i<0?s.lb.ids[0]:i;
  lastSend=0;limitMeter();ping(1100,.2);
 }
+function actionDisplay(id,button,now){
+ const cd=cooldown(casts,id,now),effect=Math.ceil(remaining(casts,id,now)-1e-8);
+ const enabled=usable()&&!cd;
+ if(button.disabled===enabled)button.disabled=!enabled;
+ const counter=button.querySelector('.cooldown'),timer=button.querySelector('.activeTime');
+ const next=cd?String(cd):'',label=effect?effect+'s':'';
+ if(counter.textContent!==next){
+   counter.textContent=next;
+   button.style.setProperty('--wait',cd/skills[id].recast+'turn');
+ }
+ if(timer.textContent!==label)timer.textContent=label;
+ const name=id==='guard'?protectName():'スプリント';
+ const title=name+' ['+key(id)+']　'+(cd?(effect?'効果 '+effect+'秒 ／ ':'')+'再使用まで '+cd+'秒':'効果 '+skills[id].duration+'秒 ／ リキャスト '+skills[id].recast+'秒');
+ if(button.title!==title)button.title=title;
+ return enabled;
+}
 function clockText(){
  const clock=s.lines?bladeClock(s,elapsed/s.sec):0;
- const sprint=$('#sprint'),cast=$('#akhCast');
- sprint.hidden=!s.lines||!!lead||!rate||demo||state!=='run';
- if(!sprint.hidden){
-   sprint.disabled=sprintEnd!==null;
-   const left=sprintEnd-clock;
-   const label=sprintEnd===null?'スプリント ['+key('sprint')+']':left>0?'スプリント '+Math.ceil(left)+'秒':'使用済み';
-   if($('#sprintLabel').textContent!==label)$('#sprintLabel').textContent=label;
- }
+ const cast=$('#akhCast'),now=skillTime();
+ actionDisplay('sprint',$('#sprint'),now);
+ const ready=actionDisplay('guard',$('#protect'),now)&&state==='run'&&canProtect(s,elapsed);
+ $('#protect').classList.toggle('recommended',ready);
  cast.hidden=!s.lines||clock<19||!!lead;
  if(!cast.hidden){
    const label='アク・モーン　'+Math.max(0,27-clock).toFixed(1)+' 秒';
@@ -266,7 +299,7 @@ function clockText(){
  const remain=Math.max(0,deadline-elapsed);
  const duration=flight?deadline-(beat?wingTiming.hits[0]+wingTiming.travel:0):deadline-(s.wave&&beat?s.sec*s.wave.split:0);
  if(flight){
-   const left=secondsLeft(guardUntil,elapsed),msg=$('#wingStatus');
+   const left=secondsLeft(remaining(casts,'guard',now),0),msg=$('#wingStatus');
    const text=left?protectName()+'　残り '+left+' 秒':beat?'2発目　'+ns(data.c.n)+' → '+ns(-data.c.n):flight[0].blocked?'1発目を無効化':'1発目　'+ew(data.c.x)+' → '+ew(-data.c.x);
    if(msg.textContent!==text)msg.textContent=text;
    const pushing=!left&&(beat===1||!flight[0].blocked);
@@ -285,10 +318,8 @@ function clockText(){
  }
  if(s.returnIn||s.wave?.axis===1){
    const left=secondsLeft(s.timers.rewind,elapsed);
-   const ready=state==='run'&&s.skill===true&&canProtect(s,elapsed)&&!guard;
    if($('#returnSec').textContent!==String(left))$('#returnSec').textContent=left;
    if($('#shield').dataset.ready!==String(ready))$('#shield').dataset.ready=ready;
-   if($('#protect').disabled===ready)$('#protect').disabled=!ready;
  }
 }
 function statusImages(active,i){
@@ -301,10 +332,10 @@ function statusImages(active,i){
    return end?'<span class="timed">'+img+'<small data-expiry="'+end+'"></small></span>':img;
  }).join('');
 }
-function badge(i,active){
+function badge(i,active,showIcons=true){
  if(lead)return '—';
  if(s.p5)return (guide||demo||s.kind==='dodge')?s.badge(i):'';
- const {l,c}=data,id=current(),pictures=statusImages(active,i);
+ const {l,c}=data,id=current(),pictures=showIcons?statusImages(active,i):'';
  if(['chain','take','water'].includes(id)){
   let tether=l.lines.includes(i);
   return pictures+
@@ -350,13 +381,19 @@ function members(){
  const a=data.c.order.indexOf(me),partner=data.c.order[a^1];
  const mate=!lead&&a<4&&['clocks','aero','holy','head'].includes(s.id)?'<div class="minor">相方 '+roles[partner]+'</div>':'';
  const human=seats();
+ const fieldRows=[];
  const active=roles.map((_,i)=>lead?[]:effects(s.id,data,i,beat,marks.taken.has(i)));
  const showEffects=active[0].includes('rewind')&&!s.returnIn&&s.id!=='place';
- $('#mini').innerHTML='<b>'+roles[me]+'</b><div class="status">'+badge(me,active[me])+'</div>'+mate;
+ $('#mini').innerHTML='<b>'+roles[me]+'</b><div class="status">'+badge(me,active[me],false)+'</div>'+mate;
  $('#members').innerHTML=roles.map((r,i)=>{
   const type=i<2?'tank':i<4?'heal':'dps';
   const name=jobName(jobs[i]),short=shortName(jobs[i]),hp=sampleHP[i],k=data.c.order.indexOf(i);
   const isDown=i===me?!!damage:visitor()?remoteDown.includes(i):!!occupant(i)?.damage;
+  if(!lead&&(fieldChoice.value==='all'||fieldChoice.value==='self'&&i===me)&&(active[i].length||isDown)){
+    const hurt=isDown?'<span class="fieldDown">↓低</span>':'';
+    const row='<div class="fieldRow'+(i===me?' mine':'')+'"><b>'+r+'</b>'+statusImages(active[i],i)+hurt+'</div>';
+    if(i===me)fieldRows.unshift(row);else fieldRows.push(row);
+  }
   const mark=isDown?'<span class="down" title="与ダメージ低下">↓低</span>':i===me?'<span class="you">自分</span>':human.includes(i)?'<span class="partyDot" title="参加者">●</span>':'';
   const caption=showEffects&&(guide||demo)?'<span class="assignment '+(k>=4?'blue':'red')+'">'+kinds[k].replace('ション','')+'</span>':'';
   const gauge='<span class="gauge" aria-hidden="true" title="HP・MPは表示例です"><span>'+hp+'</span><span>10000</span></span>';
@@ -364,6 +401,9 @@ function members(){
   const description=name+' '+active[i].map(key=>key==='rewind'&&s.returnIn?'リターン':names[key]).join('、')+(isDown?' 与ダメージ低下':'');
   return '<button class="member '+type+(showEffects?' crystal':'')+'" data-role="'+i+'" aria-pressed="'+(i===me)+'" aria-label="'+r+'を操作" aria-description="'+description+'" title="'+r+' '+name+'">'+jobIcon(i,true)+ident+'<span class="status">'+(lead?'':badge(i,active[i]))+'</span></button>'
  }).join('');
+ // The dock shares the party timers and is independent of the camera and guide.
+ fieldStatus.classList.toggle('partyView',fieldRows.length>1);
+ fieldStatus.innerHTML=fieldRows.join('');
  counters=Array.from(document.querySelectorAll('[data-expiry]'),node=>({node,end:Number(node.dataset.expiry)}));
 }
 function timeline(){
@@ -412,7 +452,7 @@ function hint(){
  if(s.skill&&!rate)return '残り2秒で '+key('guard')+' キーか「'+protectName()+'」。1発目だけを防ぎます。';
  if(flight){
    if(beat===1)return '2発目は全員が'+ns(data.c.n)+'から'+ns(-data.c.n)+'へ吹き飛びます。着地後はアク・モーンに備えます。';
-   return flight[0].blocked?'1発目は'+ew(data.c.x)+'から。'+protectName()+'で防ぎます。2発目は'+ns(-data.c.n)+'へ吹き飛びます。':protectName()+'未使用。1発目は'+ew(data.c.x)+'から'+ew(-data.c.x)+'へ、2発目は'+ns(-data.c.n)+'へ吹き飛びます。';
+   return flight[0].blocked?'1発目は'+ew(data.c.x)+'から。'+protectName()+'で防ぎます。2発目は'+ns(-data.c.n)+'へ吹き飛びます。':protectName()+(casts.guard===null?'未使用。':'の効果が1発目までに切れます。')+'1発目は'+ew(data.c.x)+'から'+ew(-data.c.x)+'へ、2発目は'+ns(-data.c.n)+'へ吹き飛びます。';
  }
  if(s.id==='wave2'&&marks.taken.has(me))return '青牙は解除済み。南北の大波の2列目を避けてからY字へ。';
  if(s.wave?.axis===0&&marks.taken.has(me))return '青牙は解除済み。オレンジの帯を避ける。'+(s.blast&&beat?'紫の砂時計にも注意。':'');
@@ -422,7 +462,7 @@ function update(){
  $('h1 span').textContent=s.p5?'P5':'P4';
  document.body.classList.toggle('final',!!s.p5);
  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
- $('#limit').hidden=!s.p5;
+ $('#limit').hidden=!s.lb||state==='done'||state==='fail';
  $('#limitInfo').hidden=!s.lb||state==='done'||state==='fail';
  if(!s.lb)limitMeter();
  if(net?.host)lastSend=0;
@@ -451,13 +491,11 @@ function update(){
  $('#wingStatus').hidden=!flight||miss;
  $('#shield').hidden=(!s.returnIn&&s.wave?.axis!==1)||done;
  $('#returnLabel').textContent=s.returnIn?'リターンまで':'リターン設置まで';
- $('#protect').hidden=!s.skill||demo||miss;
  const art=protectName()==='堅実魔'?'surecast':'arms-length';
  const src='./status/'+art+'.png';
  if($('#protectIcon').getAttribute('src')!==src)$('#protectIcon').src=src;
- $('#protect').title=protectName()+' ['+key('guard')+']';
- $('#protectLabel').textContent=guard?'発動済み':protectName()+'  [ '+key('guard')+' ]';
- $('#protect').disabled=guard;
+ const protectTitle=protectName()+' ['+key('guard')+']';
+ $('#protect').setAttribute('aria-label',protectTitle);
  $('#guide').setAttribute('aria-checked',guide);
  $('#setup span').textContent=demo?'お手本設定':Object.keys(opts).some(k=>['cardinal','blade','source','firstTower','wing','secondTower'].includes(k)===!!s.p5&&opts[k]!==defaults[k])?'条件を変更':'パターン設定';
  members();timeline();clockText();roomControls();
@@ -501,10 +539,11 @@ function fail(reason){
 function judge(){
  if(state!=='run')return;
  if(s.lb&&lbUsed<0&&lbWho()>=0){
-   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に左下のLB3ボタンか設定したキーで発動します。'});return;
+   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に右下のLB3ボタンか設定したキーで発動します。'});return;
  }
  snapshotFacing();
- if(demo&&s.skill){guard=true;guardUntil=immunityAfterReturn(2)}
+ if(demo&&s.skill)casts.guard=skillTime()-2;
+ guard=remaining(casts,'guard',skillTime())>0;
  pickUp(live);
  const group=guests.size?s.pos.map((p,i)=>i===me?live:occupant(i)?.p??p):undefined;
  if(!demo&&!flight&&!awaitingParty){
@@ -524,7 +563,8 @@ function judge(){
    results[idx]=hurt?'hurt':'good';streak=hurt?0:streak+1;
  }
  if(idx===steps.length-1){state='done';resetMotion();ping(960,.42);update();return}
- const prev=s,lastPos=live,protectedNow=guard;
+ const prev=s,lastPos=live;
+ stageBase+=s.sec;
 
  if(prev.id==='place'){
    returnPoint=[...lastPos];
@@ -532,13 +572,13 @@ function judge(){
  }
  flyFrom=null;groupFrom=null;
  idx++;s=steps[idx];lbUsed=-1;
- if(s.tick===0){sprintEnd=facing=null;faceParty(steps,s.round,null)}
+ if(s.tick===0){facing=null;faceParty(steps,s.round,null)}
  // Carry actual positions across checkpoints, including early manual advances.
  botStart=walk?walk.poses.slice():isWalkStep(s)?lastPoses.slice():prev.pos.slice();
  walk=isWalkStep(s)?walk||beginWalk():null;
- elapsed=0;beat=0;guard=!!s.back&&protectedNow;tock=-1;
+ elapsed=0;beat=0;guard=remaining(casts,'guard',stageBase)>0;tock=-1;
  if(!(prev.strips&&s.strips)&&(!walk||!isWalkStep(prev)))dest=null;
- flight=null;if(!s.back)guardUntil=0;
+ flight=null;
  live=lastPos;
  if(s.initial)live=[...s.initial[me]];
  if(s.knock){
@@ -549,9 +589,9 @@ function judge(){
  }
  if(s.back){
    live=[...(returnPoint||s.back[me])];
-   flight=wingPath(live,data.c,guardUntil);
+   flight=wingPath(live,data.c,remaining(casts,'guard',stageBase));
    resetMotion();
-   if(!flight[0].blocked){toast(protectName()+'未使用');ping(185,.2)}
+   if(!flight[0].blocked){toast(protectName()+(casts.guard===null?'未使用':'の効果が1発目までに切れます'));ping(185,.2)}
  }
  if((rate||flight)&&(s.knock?.includes(me)||s.back)){
    flyFrom=lastPos;flyTo=live;
@@ -560,21 +600,78 @@ function judge(){
  nextActors(prev,group);
  origin=[...live];ping(760);update();
 }
-function activate(){
- if(s.lb){
-   if(state!=='run'||lbWho()!==me||lbUsed>=0)return;
-   if(visitor())input({type:'lb',idx});else issueLB(me);
-   return;
- }
- if(visitor()){if(canProtect(s,elapsed)&&state==='run')input({type:'guard'});return}
- if(!s.skill||state!=='run'||guard||demo)return;
- if(!canProtect(s,elapsed)){toast('リターン残り2秒から使用できます');return}
- guard=true;guardUntil=immunityAfterReturn(s.returnIn-elapsed);toast('');$('#protectLabel').textContent='発動済み';clockText();ping(960)
+function activateLB(){
+ if(!s.lb||state!=='run'||lbWho()!==me||lbUsed>=0)return;
+ if(visitor())input({type:'lb',idx});else issueLB(me);
 }
 function bounded(p){
  const d=Math.hypot(...p);return d>98?[p[0]*98/d,p[1]*98/d]:p
 }
 const readPad=padReader();
+const barDock=$('#barDock'),barMode=$('#barMode'),hotbar=$('#hotbar');
+let crossMode=false,autoCross=true,profile=loadBar(),activeSet='',touchSet='',touchTime=0;
+try{
+ const saved=localStorage.getItem('fru-xhb-v1');
+ autoCross=saved===null;crossMode=saved==='on';
+}catch{}
+const barButtons={guard:$('#protect'),sprint:$('#sprint'),lb:$('#useLB')};
+const barIcons={self:'<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 5 0 0 1 16 0v3"/></svg></i>',
+ all:icon('group'),off:'<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M4 8l-2 4q7 10 15 6M7 6q8-4 15 6l-2 3"/><path d="M9 10a3 3 0 0 0 5 5"/></svg></i>',guide:icon('layers'),statuses:icon('group'),sound:icon('sound'),go:icon('play'),pause:icon('pause')};
+function utilityAction(id){
+ if(id==='go')action();
+ else if(id==='pause')pause();
+ else if(['statuses','self','all','off'].includes(id)){
+   if(id==='statuses')fieldChoice.selectedIndex=(fieldChoice.selectedIndex+1)%fieldChoice.options.length;
+   else fieldChoice.value=id;
+   fieldChoice.onchange();
+   toast('盤面デバフ　'+fieldChoice.selectedOptions[0].textContent);
+ }else $('#'+id).click();
+}
+for(const [id,art] of Object.entries(barIcons)){
+ const button=document.createElement('button');
+ button.type='button';button.className='crossOnly utility';button.innerHTML=art;
+ button.setAttribute('aria-label',barActions[id]);button.dataset.command=id;
+ button.onclick=()=>utilityAction(id);
+ hotbar.append(button);barButtons[id]=button;
+}
+const slotPositions=['1/2','2/1','2/3','3/2','1/5','2/4','2/6','3/5'];
+function displaySet(page){
+ activeSet=page;
+ barDock.dataset.page=page;
+ $('#setLabel').textContent=(setNames[page]||'').replaceAll(' ','');
+ for(const side of ['L','R'])$('#trigger'+side).setAttribute('aria-pressed',page.includes(side));
+ const row=page?profile[page]:idleBar;
+ for(const [id,button] of Object.entries(barButtons)){
+   const index=row.indexOf(id);
+   button.hidden=index===-1;
+   if(button.hidden)continue;
+   button.style.gridArea=slotPositions[index];
+   if(index>=4)button.dataset.face=slots[index].at(-1);
+   else delete button.dataset.face;
+   if(barIcons[id])button.title=(page?setNames[page]:index<4?'L2':'R2')+' ＋ '+slots[index]+'　'+barActions[id];
+ }
+}
+function displayBar(){
+ touchSet='';displaySet('');
+ barDock.classList.toggle('cross',crossMode);
+ barMode.setAttribute('aria-pressed',crossMode);
+ barMode.title=crossMode?'通常のホットバーに戻す':'クロスホットバーに切り替え';
+}
+displayBar();
+barMode.onclick=()=>{
+ autoCross=false;crossMode=!crossMode;displayBar();barMode.blur();
+ try{localStorage.setItem('fru-xhb-v1',crossMode?'on':'off')}catch{}
+};
+// Mouse and touch can latch a trigger to reach the same slots without a pad.
+for(const side of ['L','R'])$('#trigger'+side).onclick=()=>{
+ const now=performance.now();
+ if(!touchSet)touchSet=side;
+ else if(touchSet.length===2)touchSet='';
+ else if(touchSet===side)touchSet=now-touchTime<=profile.interval?side+side:'';
+ else touchSet+=side;
+ touchTime=now;
+ displaySet(touchSet);
+};
 let analog=[0,0],padConnected=false,padStatus='',padDrift=false;
 let lastDir=[0,0],sentAt=0,controllerBlocked=false;
 function direction(){
@@ -591,8 +688,17 @@ function controller(now){
  if(navigator.getGamepads&&!controllerBlocked){
    try{pads=navigator.getGamepads()}catch{controllerBlocked=true}
  }
- const pad=readPad(pads,now,active,bindings.pad,s.p5);
- const status=controllerBlocked?'パッド入力を利用できません':pad.connected?padHint:pad.unsupported?'パッドが標準配列に未対応です':'';
+ if(autoCross&&Array.from(pads).some(p=>p?.mapping==='standard'&&p.connected!==false)){
+   autoCross=false;crossMode=true;displayBar();
+ }
+ const pad=readPad(pads,now,active,bindings.pad,!!s.lb,crossMode,profile);
+ if(crossMode){
+   if(pad.page)touchSet='';
+   const page=pad.page||touchSet;
+   if(page!==activeSet)displaySet(page);
+   for(const id of pad.slots)barButtons[id].click();
+ }
+ const status=controllerBlocked?'パッド入力を利用できません':pad.connected?(crossMode?'XHB　左スティックで移動 ／ 右スティックで視点':padHint):pad.unsupported?'パッドが標準配列に未対応です':'';
  if(status!==padStatus){
    padStatus=status;$('#padStatus').textContent=status;$('#padStatus').hidden=!status;
    if(active&&padConnected&&!pad.connected){pause();toast('コントローラーが切断されました')}
@@ -603,10 +709,19 @@ function controller(now){
  if(pad.focus&&live)camera.focus(live);
  if(pad.yaw)camera.view.spin(pad.yaw);
  if(pad.zoom!==1)camera.view.scale(pad.zoom);
- if(pad.go)action();
  if(pad.pause)pause();
- if(pad.skill)activate();
- if(pad.sprint)activateSprint();
+ else if(pad.phase&&!visitor()){
+   if(mode!=='p5')lastP4=mode;
+   const next=mode==='p5'?lastP4:'p5';
+   document.querySelector('[data-mode="'+next+'"]').click();
+ }else if(pad.retry&&!visitor()){
+   const start=practiceStart;
+   steps=build(mode,data);resetRun();ready(start,false,true);
+   toast('同じ配置でやり直し');
+ }else if(pad.go&&(state!=='run'||!rate&&!flight&&!lead&&!awaitingParty))action();
+ if(pad.lb)activateLB();
+ if(pad.guard)useAction('guard');
+ if(pad.sprint)useAction('sprint');
  const moved=pad.dir.some(Boolean);
  if(!demo&&!flight&&!awaitingParty&&!padDrift&&moved&&state==='ready'&&!visitor())action();
  if(moved&&!padDrift)stopMouse();
@@ -618,7 +733,7 @@ function controller(now){
  }else lastDir=[0,0];
 }
 function movement(dt){
- const [x,y]=direction(),speed=runBudget(dt,sprintEnd);
+ const [x,y]=direction(),speed=runBudget(dt,casts);
  if(x||y){live=bounded([live[0]+x*speed,live[1]+y*speed]);dest=null}
  else if(dest){
    live=approach(live,dest,speed);
@@ -651,17 +766,18 @@ function updateFlight(){
  if(elapsed<.42)return;
  const {point,fall,index,source}=wingFrame(flight,elapsed);
  live=point;
- guard=elapsed<guardUntil;
  if(index!==beat){beat=index;tock=-1;update()}
  if(fall){
-   const reason=flight[0].blocked?'2発目は防げません。Y字の設置位置をもう少し'+ns(data.c.n)+'寄りに。':'リターン残り2秒から '+protectName()+'で1発目を防ぎます。';
+   const reason=flight[0].blocked?'2発目は防げません。Y字の設置位置をもう少し'+ns(data.c.n)+'寄りに。':(casts.guard===null?'':'効果時間が足りません。')+'リターン残り2秒から '+protectName()+'で1発目を防ぎます。';
    fail({error:(index+1)+'発目で場外へ',cause:source+'からのノックバックで落下。'+reason});
  }
 }
 function advanceSegment(dt){
+ frameStart=skillTime();
  if(lead){
    // The lead-in is separate from all mechanic and status timers.
    lead=lead-dt<1e-9?0:lead-dt;
+   guard=remaining(casts,'guard',skillTime())>0;
    if(!demo)movement(dt);
    moveGuests(dt);
    if(!lead){origin=[...live];ping(810);update()}else clockText();
@@ -669,6 +785,8 @@ function advanceSegment(dt){
    const manualLimit=s.lb?s.sec*(s.lb.min+.08):s.skill?Math.max(elapsed,s.returnIn-2):Math.min(hitAt(),s.sec*(s.orbit?1:.85));
    const before=live;
    elapsed=(rate||flight)?Math.min(hitAt(),elapsed+dt):Math.min(manualLimit,elapsed+dt*(s.returnIn?1:2));
+   if(demo&&canProtect(s,elapsed)&&casts.guard===null)casts.guard=stageBase+s.returnIn-2;
+   guard=remaining(casts,'guard',skillTime())>0;
    if(s.lb&&lbWho()<0&&elapsed/s.sec>=s.lb.min+.05&&lbUsed<0)issueLB(-1);
    if(walk){
      const changed=walk.advance(s,dt);
@@ -678,7 +796,7 @@ function advanceSegment(dt){
    }
    else if(flyFrom&&elapsed<.42)live=mix(flyFrom,flyTo,1-Math.pow(1-elapsed/.42,3));
    else if(flight)updateFlight();
-   else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);if(canProtect(s,elapsed))guard=true}
+   else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);}
    else{if(flyFrom){live=flyTo;flyFrom=null}movement(dt)}
    if(state==='run')moveGuests(dt);
    if(s.tick===4&&bladeClock(s,elapsed/s.sec)>=19)snapshotFacing();
@@ -733,7 +851,8 @@ camera.controls(moveTo,runMouse);
 document.addEventListener('keydown',e=>{
  if(dialog.open||e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.target.isContentEditable||e.target.closest('input,textarea,select'))return;
- const id=(s.p5?p5Keys:p4Keys).get(keyCode(e));
+ const code=keyCode(e);
+ const id=s.lb&&p5Keys.get(code)==='lb'?'lb':p4Keys.get(code);
  if(!id)return;
  if(e.code==='Enter'&&e.target.closest('button:focus-visible'))return;
  e.preventDefault();
@@ -747,9 +866,9 @@ document.addEventListener('keydown',e=>{
  if(id==='zoomFar'||id==='zoomNear')camera.view.scale(id==='zoomNear'?1.12:1/1.12);
  if(e.repeat)return;
  if(id==='reset')camera.reset();
- if(id==='sprint')activateSprint();
+ if(id==='sprint'||id==='guard')useAction(id);
  if(id==='go')action();
- if(id==='guard'||id==='lb')activate();
+ if(id==='lb')activateLB();
  if(!visitor()&&id==='restart')newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
  if(id==='pause')pause();
 });
@@ -761,9 +880,14 @@ list.onclick=e=>{if(visitor())return;const b=e.target.closest('[data-jump]');if(
 btn.onclick=action;
 $('#reset').onclick=e=>newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
 $('#roll').onclick=()=>newSet('配置を再抽選しました');
-$('#useLB').onclick=$('#protect').onclick=activate;
+$('#useLB').onclick=activateLB;
 $('#chapter').onchange=e=>{if(visitor())return;e.target.blur();streak=0;ready(Number(e.target.value))};
 $('#speed').onchange=e=>{rate=Number(e.target.value);e.target.blur();update()};
+fieldChoice.onchange=()=>{
+ fieldChoice.blur();
+ try{localStorage.setItem(fieldKey,fieldChoice.value)}catch{}
+ members();clockText();
+};
 $('#guide').onclick=()=>{guide=!guide;update()};
 $('#sound').onclick=()=>{
  sound=!sound;let b=$('#sound');b.innerHTML=icon(sound?'sound':'mute');b.title=sound?'効果音をオフ':'効果音をオン';b.setAttribute('aria-label',b.title);ping(680,.17)
@@ -801,7 +925,8 @@ function showHistory(){
 $('#damage').onclick=$('#history').onclick=showHistory;
 $('#keySettings').onclick=()=>{
  clearInput();analog=[0,0];
- editBindings(dialog,modal,bindings,(next,stored)=>{
+ editBindings(dialog,modal,bindings,profile,(next,stored,nextBar)=>{
+   profile=nextBar;displayBar();
    bindings=next;showBindings();update();
    game.focus({preventScroll:true});
    toast(stored?'キー設定を保存しました':'保存できないため、このページを開いている間だけ反映します');
@@ -837,27 +962,38 @@ $('#help').onclick=()=>{
  <p>ホイールでズーム、中央ボタンドラッグで表示位置を移動。${key('turnLeft')}・${key('turnRight')} でも視点を回せます。${key('reset')} か方位ボタンで北を上に戻し、全体を表示します。盤面の「マウス設定」で感度、反転、円を描く回転、左クリック移動を変更できます。視点は各自で操作できます。</p>
  <p>タッチ操作ではタップで移動し、2本指で回転・拡大縮小・平行移動ができます。</p>
  <p>光塵の剣では、上部に基準点へ向かう2本の発生方向が出ます。上下左右は現在の画面が基準です。矢印は帯の進む方向を示します。</p>
+ <h3>クロスホットバー</h3>
+ <p>初めてパッドを認識するとXHBを表示します。右下の「XHB」で表示とパッド操作を切り替えます。選択はこのブラウザーに保存されます。アイコンを直接押しても操作できます。</p>
+ <p><strong>L2 / LT・R2 / RT</strong>　押している間は十字キーと4ボタンがXHBの操作になります。通常の初期配置はY（△）スプリント、X（□）アムレン・堅実魔、B（○）LB3、A（×）移動ガイド切替です。</p>
+ <p><strong>同時押し</strong>　L2 → R2 と R2 → L2 は別セットです。同時に検出した場合は L2 → R2 になります。片方を離すと、残った側のセットに戻ります。</p>
+ <p><strong>2回押し</strong>　L2 または R2 を2回押し、2回目を押したまま操作します。キー設定の「XHB」で、受付時間と各セットの配置を変更できます。現在の受付時間は ${profile.interval} ms です。</p>
+ <p>画面の L2・R2 もタップできます。順にタップすると同時押し、素早く2回で2回押しになります。選択中のボタンをもう一度タップすると解除します。</p>
+ <p>各セットで効果時間・リキャストは共通です。待機中にスプリントやアムレン・堅実魔を使うと練習が始まります。ルームの参加者はホストの開始を待ってください。</p>
  <h3>コントローラー</h3>
- <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティック・十字キーで移動、右スティックの左右で回転。${padKey('zoomFar')}・${padKey('zoomNear')} で縮小・拡大、${padKey('focus')} で自分を中央に、${padKey('reset')} で北向きに戻せます。</p>
- <p>${padKey('go')} で開始・一時停止・手動判定。${padKey('pause')} で一時停止。${padKey('guard')} でアムレン・堅実魔、${padKey('lb')} でLB3。${padKey('sprint')} で光塵の剣中のスプリント。ルームではホストが進行を操作します。</p>
+ <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティックで移動します。右スティックは左右でカメラ回転、上下で拡大・縮小します。${padKey('zoomFar')}・${padKey('zoomNear')} で縮小・拡大、${padKey('focus')} で自分を中央に、${padKey('reset')} で北向きに戻せます。</p>
+ <p>トリガーを離して ${padKey('go')} で開始・再開・手動判定、${padKey('pause')} で一時停止、${padKey('retry')} で同じ配置の開始位置に戻ります。${padKey('phase')} でP4とP5を切り替えます。ルームではホストが進行を操作します。</p>
+ <p>XHBオフ時は ${padKey('guard')} でアムレン・堅実魔、${padKey('lb')} でLB3、${padKey('sprint')} でスプリント。XHBオン時はL2とR2をセット切替に使います。</p>
  <h3>金色の矢印が付いているのが自分です</h3>
  <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
+ <p>盤面左下に自分のデバフと残り秒数が表示されます。「練習設定」の「盤面デバフ」で全員表示や非表示に切り替えられます。金枠は自分です。カメラを回しても表示位置は変わりません。</p>
  <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
  <h3>操作</h3>
+ <p>盤面右下のアイコンは左からスプリント、アームズレングス（ヒーラー・魔法DPSは堅実魔）、LB3です。中央の数字は再使用までの秒数、右下は効果の残り秒数です。アムレンはリターン残り2秒から、LBは発動のタイミングで枠が光ります。</p>
+ <p>スプリントは10秒間有効でリキャスト60秒、アムレン・堅実魔は6秒間有効でリキャスト120秒です。待機中に使うと練習を開始します。再生速度と一時停止に連動し、場面の選び直しや再挑戦でリセットします。LBと同じキーを使う場合は、LBの場面でLBを優先します。</p>
  <p>「キー設定」でキーボードとゲームパッドの割り当てを変更できます。キーボードのサブ欄にはもう1つキーを登録できます。</p>
- <p><strong>移動</strong>　${directions.map(id=>bindings.keyboard[id].map(keyName).join(' / ')).join('、')}・左右同時押し・タップ<br><strong>開始／停止</strong>　${key('go')}　　<strong>最初から</strong>　${key('restart')}<br><strong>アムレン／堅実魔</strong>　${key('guard')}（リターン残り2秒から）</p>
+ <p><strong>移動</strong>　${directions.map(id=>bindings.keyboard[id].map(keyName).join(' / ')).join('、')}・左右同時押し・タップ<br><strong>開始／停止</strong>　${key('go')}　　<strong>最初から</strong>　${key('restart')}<br><strong>アムレン／堅実魔</strong>　${key('guard')}（リターン残り2秒が目安）</p>
  <p>再生速度を「手動」にすると制限時間がなくなり、${key('go')} で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
  <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋${key('restart')} では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
  <h3>P5　最終フェーズ</h3>
  <p>ぬけまる式の配置を基にした位置取り練習です。タイムライン上部から周回とギミックを選べます。攻撃範囲・判定間隔・LBの受付時間は目安です。アク・モーン詠唱開始時のMT位置で正面を固定します。星霊の剣では正面は南です。</p>
  <p><strong>光塵の剣</strong>　6本の線は基準点から10m。1本から内外に光と闇が幅5mずつ進みます。発光は線が出てから4.1秒、8.1秒、12.1秒。各組はその7秒後に着弾し、以後2秒おきに進みます。各組の2発目が通過した直後（13.1秒・17.1秒・21.1秒）に交点へ。27秒でボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4で頭割りします。</p>
- <p>光塵の剣の移動速度は毎秒6m。等速・倍速練習では ${key('sprint')} かスプリントボタンで各周1回、10秒間1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。基準点の距離（中心から7m）・組み合わせ（32通り）・時刻は攻略情報と練習用の推定値です。</p>
+ <p>光塵の剣の移動速度は毎秒6m。スプリント中は移動速度が1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。基準点の距離（中心から7m）・組み合わせ（32通り）・時刻は攻略情報と練習用の推定値です。</p>
  <p><strong>パラダイスリゲインド</strong>　第1塔を6時に見ます。光先は右待機、闇先は左待機。ヒラは1塔目、D1・D2は待機側の逆、D3・D4は待機側の塔へ。扇はMTからSTへ交代。扇担当以外の最遠に光、最近に闇の線が付きます。</p>
  <p><strong>星霊の剣</strong>　左下と右下の直線頭割りはタンク、近接、遠隔、ヒーラーの順で先頭に。残留範囲を避け、先頭で受けた人だけが次から反対の列へ移ります。</p>
- <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。左下のLB3ボタンが光ったら、クリックか ${key('lb')} キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後に${key('go')}で判定します。</p>
+ <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。右下のLB3ボタンが光ったら、クリックか ${key('lb')} キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後に${key('go')}で判定します。</p>
  <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
@@ -934,7 +1070,8 @@ const guests=new Map();
 const visitor=()=>!!net&&!net.host;
 const seats=()=>!net?[]:net.host?[me,...Array.from(guests.values(),a=>a.role)]:roster;
 const occupant=i=>Array.from(guests.values()).find(a=>a.role===i);
-const newActor=(role,point)=>({role,p:[...point],sprintEnd:null,dir:[0,0],dest:null,damage:null,guard:false,until:0,flight:null,back:null});
+const newActor=(role,point)=>({role,p:[...point],casts:freshCasts(!!s.back),dir:[0,0],dest:null,damage:null,guard:!!s.back,
+ flight:s.back?wingPath(point,data.c,skills.guard.duration-2):null,back:null});
 const input=m=>net?.send('host',{...m,round});
 function stageActors(retryReturn=false){
  if(!net?.host)return;
@@ -943,15 +1080,15 @@ function stageActors(retryReturn=false){
    const next=newActor(a.role,botStart[a.role]);
    if(a.damage?.index<idx)next.damage=a.damage;
    if(s.returnIn)next.back=retryReturn&&a.back?a.back:steps.find(st=>st.id==='place').aim[a.role];
-   if(s.back){next.guard=true;next.until=immunityAfterReturn(2);next.flight=wingPath(next.p,data.c,next.until)}
    guests.set(key,next);
  }
 }
 function moveGuests(dt){
  for(const a of guests.values()){
+   a.guard=remaining(a.casts,'guard',skillTime())>0;
    if(a.flight){
      const frame=wingFrame(a.flight,elapsed);
-     a.p=frame.point;a.guard=elapsed<a.until;
+     a.p=frame.point;
      if(frame.fall){
        fail({error:roles[a.role]+'　'+(frame.index+1)+'発目で場外へ',cause:'設置位置とノックバック対策を確認してください。',retry:a.flight[0].blocked?'place':'return'});
        return;
@@ -959,7 +1096,7 @@ function moveGuests(dt){
      continue;
    }
    if(s.knock?.includes(a.role)&&elapsed<.42)continue;
-   const before=a.p,[x,y]=a.dir,d=Math.hypot(x,y),speed=runBudget(dt,a.sprintEnd);
+   const before=a.p,[x,y]=a.dir,d=Math.hypot(x,y),speed=runBudget(dt,a.casts);
    if(d){a.p=bounded([a.p[0]+x/Math.max(d,1)*speed,a.p[1]+y/Math.max(d,1)*speed]);a.dest=null}
    else if(a.dest){a.p=approach(a.p,a.dest,speed);if(a.p===a.dest)a.dest=null}
    if(!lead&&marks.collect(s.id,a.role,a.p,before))members();
@@ -967,15 +1104,15 @@ function moveGuests(dt){
 }
 function nextActors(prev,group){
  for(const a of guests.values()){
-   if(s.tick===0)a.sprintEnd=null;
+   a.guard=remaining(a.casts,'guard',stageBase)>0;
    if(prev.id==='place')a.back=[...a.p];
    if(!(prev.strips&&s.strips)&&(!walk||!isWalkStep(prev)))a.dest=null;
    if(s.initial)a.p=[...s.initial[a.role]];
    if(s.knock?.includes(a.role))a.p=aeroLanding(prev,a.role,a.p,group);
    if(s.back){
-     a.p=[...(a.back||s.back[a.role])];a.flight=wingPath(a.p,data.c,a.until);
+     a.p=[...(a.back||s.back[a.role])];a.flight=wingPath(a.p,data.c,remaining(a.casts,'guard',stageBase));
      a.dir=[0,0];a.dest=null;
-   }else{a.guard=false;a.until=0;a.flight=null}
+   }else a.flight=null;
  }
 }
 function judgeGuests(group){
@@ -1028,12 +1165,15 @@ function roomMessage(key,m){
    }
    sendRoomNow();return;
  }
- if(m.round!==round||state!=='run'||flight)return;
- if(m.type==='sprint'&&s.lines&&actor.sprintEnd===null&&!lead&&rate){actor.sprintEnd=bladeClock(s,elapsed/s.sec)+10;return}
+ if(m.round!==round||state!=='run')return;
+ if(m.type==='sprint'||m.type==='guard'){
+   if(!cast(actor.casts,m.type,skillTime()))return;
+   if(m.type==='guard'){actor.guard=true;actor.flight=shieldPath(actor.flight)}
+   sendRoomNow();return;
+ }
+ if(flight)return;
  if(m.type==='lb'&&m.idx===idx){issueLB(actor.role);return}
- if(m.type==='guard'&&canProtect(s,elapsed)&&!actor.guard){
-   actor.guard=true;actor.until=immunityAfterReturn(s.returnIn-elapsed);
- }else acceptInput(actor,m);
+ acceptInput(actor,m);
 }
 // Background tabs can stop rendering. Acknowledge lobby changes immediately.
 function sendRoomNow(){
@@ -1044,11 +1184,11 @@ function sendRoomNow(){
 function streamView(now,poses){
  if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?65:600))return;
  lastSend=now;
- const shared={type:'view',round,mode,jobs,idx,lbUsed,facing,elapsed,beat,rate,lead,state,results,streak,poses,
+ const shared={type:'view',round,mode,jobs,idx,lbUsed,facing,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
    taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  const personal=new Map();
- for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,guardUntil:a.until,damage:a.damage,returnPoint:a.back,
-     flight:a.flight,dest:a.dest,sprintEnd:a.sprintEnd});
+ for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
+     flight:a.flight,dest:a.dest});
  net.sendViews({...shared,data},personal);
 }
 let remoteDown=[],visual=null;
@@ -1069,10 +1209,10 @@ function applyView(m){
  const prior=state;
  const oldDamage=damage;
  me=m.me;lbUsed=m.lbUsed;idx=m.idx;s=steps[idx];state=m.state;elapsed=m.elapsed;beat=m.beat;rate=m.rate;lead=m.lead;
- sprintEnd=m.sprintEnd??null;
+ stageBase=m.stageBase??0;casts=m.casts??freshCasts();
  if(s.lines&&(fresh||facing!==m.facing||change&&s.tick===0))faceParty(steps,s.round,m.facing);
  facing=m.facing??null;
- guard=m.guard;guardUntil=m.guardUntil;flight=m.flight;returnPoint=m.returnPoint;failure=m.failure;damage=m.damage;
+ guard=m.guard;flight=m.flight;returnPoint=m.returnPoint;failure=m.failure;damage=m.damage;
  streak=m.streak;results=m.results.map(value=>['good','hurt','bad'].includes(value)?value:'');roster=m.roster;repeatPattern=m.repeatPattern;remoteDown=m.downs;
  live=m.poses[me];dest=m.dest;lastPoses=m.poses;
  if(pendingJob&&(pendingJob.role!==me||pendingJob.code===jobs[me]))clearPendingJob();
