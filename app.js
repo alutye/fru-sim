@@ -7,11 +7,11 @@ import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=36';
 import {lbOpen,bladeSpeed,bladeClock,faceParty} from './p5.js?v=36';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=40';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=41';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=40';
+import {resize,render,setJobIcons} from './draw.js?v=41';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=40';
+import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=41';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
 const $=s=>document.querySelector(s);
 const icons={
@@ -395,7 +395,8 @@ function badge(i,active,showIcons=true){
  if(id==='dance')return i===s.baitTank?'無敵受け':'中央待機';
  if(s.soloMark){
    const solo=i===s.tank,mark=solo?s.soloMark:s.groupMark;
-   return (guide||demo?mark+'側 ':'')+(solo?'単独受け':'7人受け');
+   const where=s.id==='akh1'?(solo?mark+'上':'中央'):mark+'側';
+   return (guide||demo?where+' ':'')+(solo?'単独受け':'7人受け');
  }
  if(id.startsWith('afah'))return '頭割り';
  if(id==='bait')return s.marks[i]+'マーカー';
@@ -482,7 +483,8 @@ function neutral(){
  if(id==='chain')return '線とウォタガの位置を確認し、塔と扇に分かれてください。';
  if(id==='water')return '光った半面を避け、南北2組で頭割り。';
  if(id==='dance')return roles[s.baitTank]+'が東か西の外周へ誘導。残り7人は中央で待機。';
- if(s.soloMark)return (s.tank===0?'宵闇の誘導方向':'STの着地点')+'を確認。中央とB・Dの中間で、'+roles[s.tank]+'と残り7人に分かれます。';
+ if(id==='akh1')return 'MTは宵闇を誘導した側のマーカー上で単独受け。残り7人は中央で頭割り。';
+ if(id==='akh2')return 'STの着地点を確認。中央とB・Dの中間で、STと残り7人に分かれます。';
  if(id==='bait')return '出現位置は'+ns(l.spawn)+'。数字マーカーで誘導。';
  if(id==='place')return '南北の大波を避け、4列目の着弾時にY字で設置。';
  if(id==='take2')return '青い円が記録した位置です。テイカーは散開。';
@@ -992,7 +994,7 @@ $('#help').onclick=()=>{
  <p>テイカーは攻略図を参考に、練習用に半径6mで判定します。オレンジの破線は着弾予定の円、北の赤い破線は欠片を巻き込む危険がある範囲です。自分が狙われた場合も考えて全員と距離を取ります。</p>
  <p>北は H1・H2・MT・ST、南は D1・D2・D3・D4。中央の2人が少し外側に出るように並びます。足元の金の鎖が線付きの目印です。金の線をリボン型にします。四角なら線付きタンクと東の線付きDPS、砂時計ならタンクと西の線付きDPSが交代。線なしは扇誘導です。</p>
  <p>${statusImages(['water'])} はウォタガ。盤面では対象者2人に向かって、4方向から金色の矢印が集まります。ウィングでは片翼が光った側を避け、反対側で頭割りします。塔を決めた後、ウォタガが同じ側に偏る場合は、線なしの水持ちが同じ列の扇担当と南北を交代。宵闇の舞踏技は誘導タンクが東か西の外周で無敵を使って2回受けます。もう一人のタンクを含む7人は中央で待機します。</p>
- <p><strong>アク・モーン</strong>　1回目は宵闇の誘導側でMTが、2回目はノックバック後の着地点に近い側でSTが単独受けします。残り7人は反対側で頭割り。立ち位置は両側とも中央とB（東）・D（西）の中間です。続くモーン・アファーでは中央に8人で集合します。</p>
+ <p><strong>アク・モーン</strong>　1回目は宵闇を誘導した側のB（東）かD（西）のマーカー上でMTが単独受けし、残り7人は中央で頭割りします。2回目はSTがノックバック後の着地点に近いマーカーと中央の中間で単独受けし、残り7人は反対側のマーカーと中央の中間で頭割りします。続くモーン・アファーでは中央に8人で集合します。</p>
  <h3>時間結晶</h3>
  <p>初期配置では、パーティ欄の左から魔法、赤爪または青牙、リターンが並び、3人にはクワイタスも付きます。移動ガイドをオフにすると、担当名を隠してアイコンで判断できます。盤面の攻撃番号は白円の担当を示します。</p>
  <div class="legend">${Object.keys(names).map(key=>'<span>'+statusImages([key])+names[key]+'</span>').join('')}</div>

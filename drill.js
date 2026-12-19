@@ -212,19 +212,23 @@ export function danceTarget(s,p){
 // The anchor is a world-space snapshot, independent of camera rotation.
 // A timeline jump uses the planned bait/landing. A live run uses the actual one.
 export function akhMorn(num,anchor){
- const tank=num===1?0:1,who=roles[tank];
- const soloMark=nearMark(anchor);
- const groupMark=soloMark==='B'?'D':'B';
- // Place the centers halfway in from both markers. Keep the original tolerance.
- const solo=mix([0,0],waymarks[soloMark],.5),party=mix([0,0],waymarks[groupMark],.5);
+ const first=num===1,tank=first?0:1,soloMark=nearMark(anchor);
+ const groupMark=first?null:soloMark==='B'?'D':'B';
+ // I: MT moves inward from the edge to the marker, the party stays put.
+ // II: split halfway out from center, based on ST's actual landing.
+ const solo=first?[...waymarks[soloMark]]:mix([0,0],waymarks[soloMark],.5);
+ const party=first?[0,0]:mix([0,0],waymarks[groupMark],.5);
  const gather=stack(all(i=>i).filter(i=>i!==tank),party);
  const pos=all(i=>i===tank?[...solo]:gather(i));
  const aim=all(i=>[...(i===tank?solo:party)]);
- const cue=num===1?'宵闇の誘導側':'着地点に近い側';
+ const soloSpot=first?soloMark+'マーカー上':akhSpot(soloMark);
+ const groupSpot=first?'中央':akhSpot(groupMark);
+ const cue=first?'宵闇を誘導した側の':'着地点に近い側の';
  const guide=i=>i===tank?
-   cue+'、'+akhSpot(soloMark)+'で4連撃を単独受け。7人は'+groupMark+'側へ。':
-   akhSpot(groupMark)+'で7人頭割り。'+who+'は'+soloMark+'側で単独受け。';
- return makeStep('akh'+num,'アク・モーン '+(num===1?'Ⅰ':'Ⅱ'),4.5,pos,guide,15,{aim,tank,soloMark,groupMark,stackCenters:[solo,party]});
+   cue+soloSpot+'で4連撃を単独受け。残り7人は'+groupSpot+'へ。':
+   groupSpot+'で7人頭割り。'+roles[tank]+'は'+soloSpot+'で単独受け。';
+ return makeStep('akh'+num,'アク・モーン '+(first?'Ⅰ':'Ⅱ'),4.5,pos,guide,15,
+   {aim,tank,soloMark,groupMark,soloSpot,groupSpot,stackCenters:[solo,party]});
 }
 export function build(mode,caseData){
  if(mode==='p5')return buildFinal(caseData.p5);
@@ -285,7 +289,7 @@ export function build(mode,caseData){
   const aim=all(i=>i===baitTank?edge:[0,0]);
   add('dance','宵闇の舞踏技',4.5,wait,i=>i===baitTank?
     '東か西の外周で無敵を使い、2回受ける。残り7人は中央で待機。':
-    roles[baitTank]+'が外周に誘導。7人は中央で待機し、2回目の着弾後に分かれる。',
+    roles[baitTank]+'が外周に誘導。'+(i===0?'中央で待機し、2回受けたら誘導側のマーカーへ。':'中央で待機し、そのまま次の頭割りを受ける。'),
     i=>i===baitTank?14:15,{aim,baitTank,far});
   list.push(...unity(1,edge));
  }
@@ -442,7 +446,7 @@ function formationError(s,p,i,group){
    if(i===s.baitTank)return onBaitEdge(p)?'':'東か西の外周に誘導';
    return near(shareRadius)?'':'誘導タンク以外は中央で待機';
  }
- if(s.soloMark)return near(shareRadius)?'':i===s.tank?akhSpot(s.soloMark)+'で単独受け':akhSpot(s.groupMark)+'で7人頭割り';
+ if(s.soloMark)return near(shareRadius)?'':i===s.tank?s.soloSpot+'で単独受け':s.groupSpot+'で7人頭割り';
  if(s.id.startsWith('afah'))return near(shareRadius)?'':'中央で8人頭割り';
  if(s.id==='aero'&&s.winds.includes(i))return sameSide&&p[1]>60&&Math.hypot(...p)>77?'':'南の外周でエアロガを受ける';
  if(s.id==='aero')return near(18)&&dist(p,fragment)>30?'':'北の外周でエラプを捨てる';
