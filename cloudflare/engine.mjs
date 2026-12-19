@@ -1,7 +1,7 @@
 // One headless encounter per room. Clients can submit controls, never results.
 import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,afterBait,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=60';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=60';
-import {takeOverNpc,followStacks,createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=60';
+import {takeOverNpc,advanceStackNpcs,createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=61';
 import {approach,moveSpeed,createWalk,isWalkStep} from '../walk.js?v=55';
 import {freshCasts,remaining,castInRoom,distanceBudget,skills} from '../actions.js?v=59';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
@@ -61,7 +61,7 @@ export class Encounter{
   const a=this.players.get(id);if(!a)return;
   if(id===this.owner)this.countdown=0;
   if(this.walk)this.walk.poses[a.role]=a.p.slice();
-  if(this.followers[a.role])this.followers[a.role]=a.p.slice();
+  if(this.step.shares?.some(g=>g.ids.includes(a.role)))this.stackNpcs[a.role]=a.p.slice();
   this.players.delete(id);this.humans.delete(a.role);
  }
  initPlayer(a,retry=false){
@@ -85,7 +85,7 @@ export class Encounter{
     marks:createMarkers(this.data.c,leader),misses:[],stack:null,facing:retry?this.facing:null,guideSince:0});
   if(s.id==='place'||s.returnIn)for(const i of this.marks.slots)this.marks.taken.add(i);
   if(s.lines&&!retry)faceParty(this.steps,s.round,null);
-  this.followers=[];
+  this.stackNpcs=[];
   this.start=roles.map((_,i)=>startPoint(s,i,this.steps[at-1]));
   this.humans=new Map();
   for(const a of this.players.values())this.initPlayer(a,retry);
@@ -175,7 +175,7 @@ export class Encounter{
   const s=this.step,t=this.elapsed,q=t/s.sec;
   return this.start.map((p,i)=>{
    const a=this.humans.get(i);if(a)return a.p;
-   if(this.followers[i])return this.followers[i];
+   if(this.stackNpcs[i])return this.stackNpcs[i];
    if(this.walk)return this.walk.poses[i];
    if(i===s.earlyWind)return windRunPose(s,p,t);
    if(s.id==='chain')return chainPose(p,s.pos[i],t);
@@ -249,7 +249,7 @@ export class Encounter{
     }
    }
    if(preparing)continue;
-   if(s.shares)followStacks(s,this.start,this.followers,i=>this.humans.get(i)?.p,this.elapsed,dt);
+   if(s.shares)advanceStackNpcs(s,this.start,this.stackNpcs,i=>this.humans.has(i),this.elapsed,dt);
    if(s.earlyWind!=null&&!this.humans.has(s.earlyWind))this.marks.botWind(s,this.start,previousTime,this.elapsed);
    if(chainPhase(s,this.elapsed)==='active'&&!this.misses.some(e=>e.brokenChains)){
     const positions=this.poses(),broken=chainFailure(this.data.l,positions);
@@ -277,7 +277,7 @@ export class Encounter{
   if(this.idx===this.steps.length-1){this.state='done';return}
   this.stageBase+=s.sec;
   this.idx++;
-  this.followers=[];
+  this.stackNpcs=[];
   let next=this.step;
   if(s.id==='bait')next=this.steps[this.idx]=afterBait(next,group);
   if(next.soloMark){

@@ -3,20 +3,17 @@ import {blocksFirstWing} from './effects.js?v=58';
 
 import {approach,moveSpeed} from './walk.js?v=55';
 
-// Only NPCs assigned to a player-held stack follow it. Carry their actual
-// positions into the next checkpoint and never teleport on a late movement.
-export function followStacks(s,start,followers,human,elapsed,dt){
- if(!s.shares||s.knock&&elapsed<.42)return;
- for(const {target,ids} of s.shares){
-   const center=human(target);
-   if(!center)continue;
-   for(const j of ids){
-     if(human(j))continue;
-     const offset=s.pos[j].map((x,k)=>x-s.pos[target][k]);
-     const goal=center.map((x,k)=>x+offset[k]*.65);
-     const limit=Math.min(1,98/(Math.hypot(...goal)||1));
-     const time=followers[j]?dt:Math.min(dt,Math.max(0,elapsed-(s.knock?.includes(j)?.42:0)));
-     followers[j]=approach(followers[j]??start[j],goal.map(x=>x*limit),moveSpeed*time);
+// Stack circles use the carrier's live position. Each NPC walks to its own
+// spot, even if the carrier leaves the group or changes hands mid-pull.
+export function advanceStackNpcs(s,start,spots,isHuman,elapsed,dt){
+ for(const {ids} of s.shares){
+   for(const i of ids){
+     if(isHuman(i))continue;
+     // Complete Aero's forced motion before walking from the landing point.
+     const wait=s.knock?.includes(i) ? .42 : 0;
+     if(elapsed<wait)continue;
+     const available=Math.min(dt,elapsed-wait);
+     spots[i]=approach(spots[i]??start[i],s.pos[i],moveSpeed*available);
    }
  }
 }

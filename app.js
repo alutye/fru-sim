@@ -4,7 +4,7 @@ import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from 
 import {installLanguage,isEnglish,localized} from './english.js?v=60';
 import {createRecords} from './records.js?v=57';
 import {showReport} from './report.js?v=57';
-import {englishHelp} from './help-en.js?v=60';
+import {englishHelp} from './help-en.js?v=61';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget,guardCoversReturn,roomAction,castInRoom} from './actions.js?v=59';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -18,7 +18,7 @@ import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,roles,kinds,sha
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=58';
 import {resize,render,setJobIcons} from './draw.js?v=59';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {takeOverNpc,personalMiss,followStacks,createMarkers,rememberMiss,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=60';
+import {takeOverNpc,personalMiss,advanceStackNpcs,createMarkers,rememberMiss,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=61';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=55';
 const $=s=>document.querySelector(s);
 const icons={
@@ -270,10 +270,10 @@ function toast(str){
  clearTimeout(toastId);$('#notice').textContent=str;
  if(str)toastId=setTimeout(()=>$('#notice').textContent='',1550)
 }
-let followers=[];
+let stackNpcs=[];
 function ready(at=0,run=false,keep=false){
  closeMiss();
- followers=[];
+ stackNpcs=[];
  records.stop();fullAttempt=false;misses=[];
  if(run)beginStats(false);
  if(!run)practiceStart=at;
@@ -884,7 +884,7 @@ function judge(){
    if(!realMode&&damage?.index!==idx)toast('リターン設置　青い円が戻り先です');
  }
  flyFrom=null;groupFrom=null;
- idx++;s=steps[idx];lbUsed=-1;followers=[];
+ idx++;s=steps[idx];lbUsed=-1;stackNpcs=[];
  if(prev.id==='bait')s=afterBait(s,group);
  if(s.soloMark){
    // Take the snapshot once. Later movement cannot swap the two stacks.
@@ -1025,7 +1025,7 @@ function tween(start,end,t,i){
 function botPose(p,i,q){
  if(i===me)return live;
  const remote=occupant(i);if(remote)return remote.p;
- if(followers[i])return followers[i];
+ if(stackNpcs[i])return stackNpcs[i];
  if(walk)return walk.poses[i];
  // The other seven players mitigate only the first push and land with us.
  if(flight)return mix(p,s.pos[i],wingProgress(elapsed,1));
@@ -1072,7 +1072,7 @@ function advanceSegment(dt){
    else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);}
    else{if(flyFrom){live=flyTo;flyFrom=null}movement(dt)}
    if(state==='run')moveGuests(dt,previousTime);
-   if(!demo&&s.shares)followStacks(s,botStart,followers,i=>i===me?live:occupant(i)?.p,elapsed,dt);
+   if(!demo&&s.shares)advanceStackNpcs(s,botStart,stackNpcs,i=>i===me||!!occupant(i),elapsed,dt);
    checkChains();
    if(rate&&elapsed>=bladeSample(s)-1e-8)sampleBlade();
    if(s.earlyWind!=null&&s.earlyWind!==me&&!occupant(s.earlyWind)&&marks.botWind(s,botStart,previousTime,elapsed))members();
@@ -1332,7 +1332,7 @@ $('#help').onclick=()=>{
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p><strong>本番モード</strong>　P4とP5で移動先の点・円、ガイド線、先読み表示、担当や動き方のヒントを隠します。視点固定式でもカメラは手動です。敵の詠唱、攻撃予兆、デバフ、頭割りや攻撃番号は残ります。設定はブラウザに保存され、ルームでは自分の画面だけに適用されます。本番モードをオフにすると元のガイド設定に戻ります。</p>
  <p>本番モードで先頭からミスもダメ低もなく完走すると連続成功に加算します。練習設定の「ミス分析」で現在と最高の連続成功数、成功率、場面ごとのミスと位置を確認できます。記録は練習タブごとにブラウザに保存します。</p>
- <p>立ち位置が自由な場面では水色の点や円を表示しません。頭割りの範囲は対象者と一緒に動きます。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
+ <p>立ち位置が自由な場面では水色の点や円を表示しません。頭割りの範囲は対象者と一緒に動きます。NPCはそれぞれの集合位置で待ちます。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。ジョブを変更しても、塔・整列・LBの担当はD1・D2が近接枠、D3・D4が遠隔枠のままです。</p>
  <p>盤面上部に敵の詠唱と完了までの秒数を表示します。詠唱完了と着弾はずれることがあります。短縮した区間の秒数は練習用の目安です。途中から練習すると、その時点の詠唱の続きが表示されます。</p>
  <p>盤面左下に自分のデバフと残り秒数が表示されます。「練習設定」の「盤面デバフ」で全員表示や非表示に切り替えられます。金枠は自分です。カメラを回しても表示位置は変わりません。</p>
@@ -1730,7 +1730,7 @@ function dropped(key){
  if(visitor()){leaveRoom(net.cloud?'Cloudflare との接続が終了しました。':'ホストとの接続が終了しました');return}
  const a=guests.get(key);if(!a)return;
  if(walk)walk.poses[a.role]=a.p;
- if(followers[a.role])followers[a.role]=a.p.slice();
+ if(s.shares?.some(g=>g.ids.includes(a.role)))stackNpcs[a.role]=a.p.slice();
  guests.delete(key);toast(roles[a.role]+' はNPCに交代しました');refreshRoom();
 }
 function chooseRole(i){
@@ -1920,7 +1920,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=60':'?v=60')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=61':'?v=61')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

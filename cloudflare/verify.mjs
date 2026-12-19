@@ -1,7 +1,7 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
 import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=60';
-import {personalMiss} from '../practice.js?v=60';
+import {personalMiss} from '../practice.js?v=61';
 import {Encounter} from './engine.mjs';
 import {canProtect,secondsLeft,wingTiming} from '../effects.js?v=58';
 import {guardCoversReturn,remaining,cooldown,roomAction} from '../actions.js?v=59';
@@ -125,10 +125,10 @@ for(const shape of ['0','1','2']){
  r.join('lead',4);
  cmd(r,'lead','jump',{idx:r.steps.findIndex(s=>s.id==='water')});
  cmd(r,'lead','start');
- // This test skips directly to the last frame. Put the followers at
+ // This test skips directly to the last frame. Put the NPCs at
  // their actual stack positions too, as in a full-speed run.
  r.elapsed=r.step.sec-.02;
- r.followers=r.step.pos.map(p=>p.slice());
+ r.stackNpcs=r.step.pos.map(p=>p.slice());
  r.humans.get(4).p=r.step.aim[4].slice();
  r.advance(.02);
  assert.equal(r.step.id,'dance');
@@ -442,8 +442,7 @@ for(const rate of [.5,.75,1,1.25,1.5])for(const delay of [0,200])for(let rotatio
  for(const a of r.humans.values())assert.deepEqual(a.flight.map(h=>h.blocked),[true,false]);
 }
 console.log('All eight seats at the first 2s frame and 200ms later passed under asymmetric latency.');
-// The eight-player stack moves with MT. A retry or checkpoint jump must
-// forget the last carrier, the moving NPCs and any reserved guard.
+// A full human party can still move the stack anywhere safe.
 for(const mode of ['song','crystal','all']){
  const r=practice(mode);
  for(const [idx,s] of r.steps.entries()){
@@ -457,22 +456,61 @@ for(const mode of ['song','crystal','all']){
   }
  }
 }
+// Changing a carrier's direction must never redirect the NPCs. Compare the
+// whole route, not just the last frame, including the forced flight into Holy.
+for(const id of ['water','clocks','holy','akh1','afah1','akh2','afah2']){
+ const r=new Encounter({mode:'all'});
+ r.join('lead',0);
+ const idx=r.steps.findIndex(s=>s.id===id);
+ const step=r.steps[idx];
+ for(const g of step.shares){
+  const others=g.ids.filter(i=>i!==g.target);
+  const paths=[];
+  for(const sign of [-1,1]){
+   cmd(r,'lead','jump',{idx,repeat:true});
+   if(r.players.get('lead').role!==g.target)assert.ok(cmd(r,'lead','seat',{role:g.target}));
+   cmd(r,'lead','start');r.lead=0;
+   const path=[];
+   let previous=r.poses();
+   while(r.elapsed+.05<step.sec-1e-8){
+    const t=r.elapsed,dir=t<step.sec*.6?sign:-sign;
+    r.humans.get(g.target).p=[65*dir,10];
+    r.advance(.05);
+    const group=r.poses();
+    assert.equal(r.step.id,id);
+    for(const j of others){
+     if(!step.knock?.includes(j)||t>=.42)assert.ok(dist(group[j],previous[j])<=2+1e-7);
+    }
+    path.push(others.map(j=>group[j].slice()));
+    previous=group;
+   }
+   for(const j of others)assert.deepEqual(previous[j],step.pos[j]);
+   paths.push(path);
+  }
+  assert.deepEqual(paths[0],paths[1]);
+ }
+}
 {
  const r=new Encounter({mode:'song'});
  r.join('mt',0);
  const idx=r.steps.findIndex(s=>s.id==='afah1');
- cmd(r,'mt','jump',{idx,repeat:true});cmd(r,'mt','start');
- cmd(r,'mt','move',{seq:1,dest:[58,20]});
- let previous=r.poses();
- for(let n=0;n<34;n++){
-  r.advance(.1);
-  const group=r.poses();
-  for(let j=1;j<8;j++)assert.ok(dist(group[j],previous[j])<=4+1e-7);
-  previous=group;
+ for(const far of [true,false]){
+  cmd(r,'mt','jump',{idx,repeat:true});assert.deepEqual(r.stackNpcs,[]);
+  cmd(r,'mt','start');
+  cmd(r,'mt','move',{seq:1,dest:far?[58,20]:[2,1]});
+  r.advance(1);r.advance(1);
+  const seat=4;
+  assert.ok(r.join('guest',seat));
+  const initial=r.poses()[seat];
+  cmd(r,'guest','move',{seq:1,dest:[0,58]});r.advance(.3);
+  const before=r.poses()[seat].slice();assert.ok(dist(before,initial)>5);
+  r.leave('guest');
+  assert.deepEqual(r.poses()[seat],before);
+  r.advance(.1);assert.ok(dist(r.poses()[seat],before)<=4+1e-7);
+  r.advance(1);r.advance(.2);
+  assert.equal(r.results[idx],far?'bad':'good');
+  assert.deepEqual(r.misses.map(m=>m.failedRole),far?[0]:[]);
  }
- assert.ok(previous.every(p=>dist(p,[58,20])<=21));
- r.advance(.2);assert.equal(r.results[idx],'good');
- cmd(r,'mt','jump',{idx,repeat:true});assert.deepEqual(r.followers,[]);
 }
 {
  const r=practice('all');
@@ -494,7 +532,7 @@ for(const mode of ['song','crystal','all']){
  assert.ok(!r.command(2,{type:'guard',round,returnCue:idx}));
  assert.equal(r.humans.get(2).casts.guard,null);
 }
-console.log('Off-center stacks, party separation, NPC pursuit, live bait snapshots and guard resets passed.');
+console.log('Off-center stacks, party separation, independent NPC routes and seat transfers, live bait snapshots and guard resets passed.');
 
 // In-progress admission transfers the actual NPC position without jumping,
 // rerolling, replaying a past incident or counting a partial clear as a full one.
