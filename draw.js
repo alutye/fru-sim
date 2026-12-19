@@ -1,3 +1,4 @@
+import {localized} from './english.js?v=46';
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=43';
 import {fixedWindow,guideYaw} from './p5.js?v=43';
@@ -35,6 +36,7 @@ function poly(points,f,s,w=.3,closed=true){
 const line=(a,b,s,w)=>poly([a,b],null,s,w,false);
 function gradient(x,y,r,...stops){const gr=g.createRadialGradient(x,y,0,x,y,r);stops.forEach(([a,c])=>gr.addColorStop(a,c));return gr}
 function text(str,[x,y],size,c,font='bold',face='Arial, sans-serif'){
+ if(typeof str==='string')str=localized(str);
  const adjust=yaw&&g===liveCanvas;
  if(adjust){g.save();g.translate(x,y);g.rotate(yaw);x=y=0}
  g.textAlign='center';g.textBaseline='middle';g.font=font+' '+size+'px '+face;g.fillStyle=c;g.fillText(str,x,y+size*.046);

@@ -1,3 +1,7 @@
+import {installLanguage,isEnglish,localized} from './english.js?v=46';
+import {createRecords} from './records.js?v=46';
+import {showReport} from './report.js?v=46';
+import {englishHelp} from './help-en.js?v=46';
 import {enemyCasts} from './enemy-casts.js?v=43';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -9,7 +13,7 @@ import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
 import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks,arenaRadius} from './drill.js?v=43';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=44';
+import {resize,render,setJobIcons} from './draw.js?v=46';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
 import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=43';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
@@ -185,12 +189,43 @@ function beginWalk(){
 }
 const historyKey='p4-damage-v1';
 let historyLog=[];
+const records=createRecords();
+let fullAttempt=false;
+function beginStats(full){
+ fullAttempt=full;
+ if(realMode&&!demo)records.begin(mode,full);
+ else records.stop();
+}
+function showStreak(){
+ $('#raidStats').hidden=!realMode;
+ if(!realMode)return;
+ const stats=records.read(mode);
+ $('#raidCurrent').textContent=stats.current;
+ $('#raidBest').textContent=stats.best;
+}
+function logMistake(reason,fatal,point=live,owner=me,index=idx,detail=''){
+ if(!realMode||demo)return;
+ const stage=steps[index]??s;
+ const role=roles[owner]||roles[me];
+ const located=Array.isArray(point)&&point.length===2&&point.every(Number.isFinite);
+ records.record({index,label:stage.label,round:stage.round,role,fatal,
+   reason:String(reason).slice(0,240),detail:String(detail).slice(0,240),located,point:located?[...point]:[0,0]});
+ showStreak();
+}
+function logFailure(info){
+ if(!info)return;
+ const detail=info.cause==='パーティの位置を確認して、同じ配置でもう一度。'?'':info.cause;
+ const owner=info.failedRole??(visitor()?roster[0]:me);
+ const seat=Number.isInteger(owner)?owner:me;
+ logMistake(info.error,true,info.failedPoint??(seat===me?live:null),seat,idx,detail);
+}
 try{
  const saved=JSON.parse(localStorage.getItem(historyKey)||'[]');
  historyLog=saved.filter(row=>Array.isArray(row?.point)&&row.point.length===2&&row.point.every(v=>Number.isFinite(v)&&Math.abs(v)<=100)&&
    Number.isInteger(row.role)&&roles[row.role]&&typeof row.source==='string'&&typeof row.step==='string').slice(0,20);
 }catch{}
 function addHit(hit){
+ logMistake(hit.source,false,hit.point,hit.role,hit.index??idx);
  damage={...hit,index:idx};
  historyLog=[hit,...historyLog].slice(0,20);
  try{localStorage.setItem(historyKey,JSON.stringify(historyLog))}catch{}
@@ -219,6 +254,8 @@ function toast(str){
  if(str)toastId=setTimeout(()=>$('#notice').textContent='',1550)
 }
 function ready(at=0,run=false,keep=false){
+ records.stop();fullAttempt=false;
+ if(run)beginStats(false);
  if(!run)practiceStart=at;
  const retryReturn=!!flight&&run&&steps[at].skill;
  // A retry keeps the actual landing. A fresh timeline jump uses the planned one.
@@ -280,6 +317,7 @@ function startAttempt(){
    data=generate(opts,me);
    steps=build(mode,data,bladeMethod);resetRun();ready(idx);
  }
+ beginStats(idx===0);
  last=performance.now();state='run';update();ping(560);
 }
 function setRole(i){
@@ -310,14 +348,14 @@ function limitMeter(){
  const who=owner<0?'NPC':roles[owner];
  const status=used?roles[lbUsed]+' 発動済み':who+(open?' 発動！':q>s.lb.max?' 受付終了':' 待機');
  const text=s.lb.job+'LB3 ・ '+status;
- if($('#limitName').textContent!==text)$('#limitName').textContent=text;
+ if($('#limitName').textContent!==localized(text))$('#limitName').textContent=localized(text);
  panel.style.setProperty('--lo',(s.lb.min*100)+'%');
  panel.style.setProperty('--hi',(s.lb.max*100)+'%');
  panel.style.setProperty('--now',(q*100)+'%');
  if(panel.dataset.ready!==String(canUse))panel.dataset.ready=canUse;
  if(button.disabled===canUse)button.disabled=!canUse;
  const title=canUse?s.lb.job+'LB3を発動 ['+shortcut('lb')+']':text;
- if(button.title!==title)button.title=title;
+ if(button.title!==localized(title))button.title=localized(title);
 }
 function issueLB(i){
  if(!s.lb||lbUsed>=0||state!=='run'||i!==lbWho())return;
@@ -338,7 +376,7 @@ function actionDisplay(id,button,now){
  if(timer.textContent!==label)timer.textContent=label;
  const name=id==='guard'?protectName():'スプリント';
  const title=name+' ['+shortcut(id)+']　'+(cd?(effect?'効果 '+effect+'秒 ／ ':'')+'再使用まで '+cd+'秒':'効果 '+skills[id].duration+'秒 ／ リキャスト '+skills[id].recast+'秒');
- if(button.title!==title)button.title=title;
+ if(button.title!==localized(title))button.title=localized(title);
  return enabled;
 }
 const castBars=Array.from(document.querySelectorAll('.enemyCast'),row=>({
@@ -351,14 +389,14 @@ function showEnemyCasts(){
    const current=active[i];
    if(!current){if(!row.hidden)row.hidden=true;return}
    if(row.hidden)row.hidden=false;
-   if(name.textContent!==current.name){
-     name.textContent=current.name;
+   if(name.textContent!==localized(current.name)){
+     name.textContent=localized(current.name);
      track.setAttribute('aria-label',current.name+'の詠唱');
    }
-   const text=(Math.ceil(current.left*10-1e-8)/10).toFixed(1)+'秒';
+   const text=(Math.ceil(current.left*10-1e-8)/10).toFixed(1)+(isEnglish()?'s':'秒');
    if(seconds.textContent!==text){
      seconds.textContent=text;
-     track.setAttribute('aria-valuetext','残り'+text);
+     track.setAttribute('aria-valuetext',isEnglish()?text+' left':'残り'+text);
    }
    const progress=String(Math.round(current.progress*100));
    if(track.getAttribute('aria-valuenow')!==progress)track.setAttribute('aria-valuenow',progress);
@@ -386,7 +424,7 @@ function clockText(){
  if(flight){
    const left=secondsLeft(remaining(casts,'guard',now),0),msg=$('#wingStatus');
    const text=beat?'2発目　'+ns(data.c.n)+' → '+ns(-data.c.n)+'（無効化不可）':left?protectName()+'　残り '+left+' 秒':flight[0].blocked?'1発目を無効化':'1発目　'+ew(data.c.x)+' → '+ew(-data.c.x);
-   if(msg.textContent!==text)msg.textContent=text;
+   if(msg.textContent!==localized(text))msg.textContent=localized(text);
    const pushing=beat===1||!flight[0].blocked;
    if(msg.dataset.push!==String(pushing))msg.dataset.push=pushing;
  }
@@ -477,7 +515,7 @@ function members(){
  $('#mini').innerHTML='<b>'+roles[me]+'</b><div class="status">'+badge(me,active[me],false)+'</div>'+mate;
  $('#members').innerHTML=roles.map((r,i)=>{
   const type=i<2?'tank':i<4?'heal':'dps';
-  const name=jobName(jobs[i]),short=shortName(jobs[i]),hp=sampleHP[i],k=data.c.order.indexOf(i);
+  const name=jobName(jobs[i]),short=isEnglish()?jobs[i].toUpperCase():shortName(jobs[i]),hp=sampleHP[i],k=data.c.order.indexOf(i);
   const isDown=i===me?!!damage:visitor()?remoteDown.includes(i):!!occupant(i)?.damage;
   if(!lead&&(fieldChoice.value==='all'||fieldChoice.value==='self'&&i===me)&&(active[i].length||isDown)){
     const hurt=isDown?'<span class="fieldDown">↓低</span>':'';
@@ -605,6 +643,7 @@ function update(){
  if($('#protectIcon').getAttribute('src')!==src)$('#protectIcon').src=src;
  const protectTitle=protectName()+' ['+shortcut('guard')+']';
  $('#protect').setAttribute('aria-label',protectTitle);
+ showStreak();
  $('#realMode').setAttribute('aria-checked',realMode);
  $('#guide').disabled=realMode;
  $('#guide').setAttribute('aria-checked',!realMode&&guide);
@@ -647,12 +686,13 @@ function pause(){
  }
 }
 function fail(reason){
+ logFailure(reason);
  failure=reason;state='fail';results[idx]='bad';streak=0;resetMotion();ping(164,.34);update();
 }
 function judge(){
  if(state!=='run')return;
  if(s.lb&&lbUsed<0&&lbWho()>=0){
-   fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に右下のLB3ボタンか設定したキーで発動します。'});return;
+   fail({failedRole:lbWho(),failedPoint:null,error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に右下のLB3ボタンか設定したキーで発動します。'});return;
  }
  sampleBlade();
  if(demo&&s.skill)casts.guard=skillTime()-2;
@@ -675,7 +715,7 @@ function judge(){
    const hurt=damage?.index===idx||Array.from(guests.values()).some(a=>a.damage?.index===idx);
    results[idx]=hurt?'hurt':'good';streak=hurt?0:streak+1;
  }
- if(idx===steps.length-1){state='done';resetMotion();ping(960,.42);update();return}
+ if(idx===steps.length-1){records.complete();state='done';resetMotion();ping(960,.42);update();return}
  const prev=s,lastPos=live;
  stageBase+=s.sec;
 
@@ -967,6 +1007,7 @@ routeChoice.onchange=()=>{
 lockChoice.onchange=()=>{lockChoice.blur();saveGuide();update()};
 $('#realMode').onclick=()=>{
  realMode=!realMode;
+ if(state==='run'||state==='pause')beginStats(false);
  saveDisplay();
  $('#realMode').blur();
  update();
@@ -1006,6 +1047,14 @@ function showHistory(){
  }
 }
 $('#damage').onclick=$('#history').onclick=showHistory;
+$('#raidStats').onclick=()=>showReport({
+ records,mode,dialog,modal,canJump:!net,
+ tab:practiceTabs.find(b=>b.dataset.mode===mode).textContent.trim(),
+ jump:index=>{
+   if(!steps[index]||net)return;
+   dialog.close();streak=0;ready(index,false,true);
+ }
+});
 $('#keySettings').onclick=()=>{
  clearInput();analog=[0,0];
  editBindings(dialog,modal,bindings,(next,stored)=>{
@@ -1038,6 +1087,10 @@ $('#mouseSettings').onclick=()=>{
  };
 };
 $('#help').onclick=()=>{
+ if(isEnglish()){
+   modal('How to practice',englishHelp({key,padKey,shortcut,statusImages,names,localized}),'<button class="primary" id="got">Close</button>');
+   $('#got').onclick=()=>dialog.close();return;
+ }
  modal('練習のしかた',`
  <h3>視点と移動</h3>
  <p>左ドラッグは視点だけ、右ドラッグは自分の向きと視点を回します。金色の矢印が自分の向きです。左右同時押しで前進。ホイールクリックでオートランを開始し、もう一度押すか移動キーで解除します。</p>
@@ -1052,6 +1105,7 @@ $('#help').onclick=()=>{
  <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p><strong>本番モード</strong>　P4とP5で移動先の点・円、ガイド線、先読み表示、担当や動き方のヒントを隠します。視点固定式でもカメラは手動です。敵の詠唱、攻撃予兆、デバフ、頭割りや攻撃番号は残ります。設定はブラウザに保存され、ルームでは自分の画面だけに適用されます。本番モードをオフにすると元のガイド設定に戻ります。</p>
+ <p>本番モードで先頭からダメ低なしで完走すると連続成功に加算します。練習設定の「ミス分析」で現在と最高の連続成功数、成功率、場面ごとのミスと位置を確認できます。記録は練習タブごとにブラウザに保存します。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
  <p>盤面上部に敵の詠唱と完了までの秒数を表示します。詠唱完了と着弾はずれることがあります。短縮した区間の秒数は練習用の目安です。途中から練習すると、その時点の詠唱の続きが表示されます。</p>
@@ -1174,7 +1228,7 @@ function moveGuests(dt){
      const frame=wingFrame(a.flight,elapsed);
      a.p=frame.point;
      if(frame.fall){
-       fail({error:roles[a.role]+'　'+(frame.index+1)+'発目で場外へ',cause:'設置位置とノックバック対策を確認してください。',retry:a.flight[0].blocked?'place':'return'});
+       fail({failedRole:a.role,failedPoint:a.p,error:roles[a.role]+'　'+(frame.index+1)+'発目で場外へ',cause:'設置位置とノックバック対策を確認してください。',retry:a.flight[0].blocked?'place':'return'});
        return;
      }
      continue;
@@ -1203,7 +1257,7 @@ function judgeGuests(group){
  for(const a of guests.values()){
    const outcome=resolve(s,a.p,a.role,a.guard,beat,marks,a.damage,group,stackParty);
    if(outcome.error){
-     fail({...outcome,error:roles[a.role]+'　'+outcome.error,cause:outcome.cause||'パーティの位置を確認して、同じ配置でもう一度。'});
+     fail({...outcome,failedRole:a.role,failedPoint:a.p,error:roles[a.role]+'　'+outcome.error,cause:outcome.cause||'パーティの位置を確認して、同じ配置でもう一度。'});
      return false;
    }
    if(outcome.hit){a.damage={...outcome.hit,index:idx};toast(roles[a.role]+' にダメ低');members()}
@@ -1268,7 +1322,7 @@ function sendRoomNow(){
 function streamView(now,poses){
  if(!net?.host||!guests.size||lastSend&&now-lastSend<(state==='run'?65:600))return;
  lastSend=now;
- const shared={type:'view',round,mode,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
+ const shared={type:'view',round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
    taken:[...marks.taken],roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  const personal=new Map();
  for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
@@ -1308,7 +1362,11 @@ function applyView(m){
  if(!visual||change||state!=='run')visual=m.poses;
  if(change||!marks)marks=createMarkers(data.c,me);
  marks.taken=new Set(m.taken);
- if(damage&&!oldDamage)addHit(damage);
+ if(fresh||state==='ready')records.stop();
+ if(state==='run'&&(fresh||prior==='ready'||prior==='fail'||prior==='done'))beginStats(!!m.fullAttempt&&idx===0);
+ if(damage&&(!oldDamage||oldDamage.index!==damage.index))addHit(damage);
+ if(state==='fail'&&prior!=='fail')logFailure(failure);
+ if(state==='done'&&prior!=='done')records.complete();
  if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
  if(state!=='run'||flight||fresh)clearInput();
  const token=JSON.stringify([round,state,me,idx,s.soloMark,beat,!!lead,guard,lbUsed,m.taken,roster,rate,remoteDown,jobs]);
@@ -1450,7 +1508,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=45':'?v=45')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=46':'?v=46')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };
@@ -1520,6 +1578,7 @@ function openJobEditor(fromLobby){
 
 let handler;
 window.addEventListener('resize',()=>{clearTimeout(handler);handler=setTimeout(resize,140)});
+installLanguage(()=>{showBindings();update();resize()});
 showBindings();resize();ready();requestAnimationFrame(frame);
 if('ResizeObserver' in window)new ResizeObserver(()=>{clearTimeout(handler);handler=setTimeout(resize,85)}).observe($('.board'));
 if(location.hash.startsWith('#room=')&&validCode(roomCode(location.hash)))openLobby();

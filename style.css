@@ -831,3 +831,70 @@ dialog[open]:has(#bindingList){
  .prefs .prefbody{row-gap:5px;padding-block:7px}
  .prefs .prefbody select{padding-block:4px}
 }
+
+#language{font-weight:700;color:var(--mint);letter-spacing:.02em;min-height:33px;padding-inline:8px}
+.realMode #guidePref,#raidStats[hidden]{display:none}
+#raidStats{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:.83rem;white-space:nowrap;color:#bfd1e5;background:#0a182b;border:1px solid #74cdb64d;min-height:33px;border-radius:7px;padding:4px 9px}
+#raidStats b{font-size:1rem;color:var(--gold);font-variant-numeric:tabular-nums}
+#raidStats strong{font-weight:550;color:var(--mint)}
+#raidStats:hover,.missRow:is(button):hover{background:#18334a}
+.scoreboard{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.scoreboard div{border:1px solid var(--line);background:#09172a;padding:10px 5px;text-align:center;border-radius:9px}
+.scoreboard small,.incident small,.missRow small{color:#a5bdd3}
+.scoreboard b{display:block;font-size:1.3rem;color:var(--mint)}
+.scoreboard div:nth-child(2) b{color:var(--gold)}
+.missRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;width:100%;padding:10px;text-align:left;border:1px solid var(--line);background:#0b192d;border-radius:8px;margin-bottom:8px;align-items:center}
+.missRow strong{font-size:.95rem}
+.missRow b{color:var(--gold);text-align:end}
+.missRow span,.incident span{color:#c6d7e9;font-size:.86rem;overflow-wrap:anywhere}
+.missRow i{grid-column:1/-1;border-radius:4px;background:var(--gold);height:3px}
+.incident strong,.incident span{display:block}
+.incident .map{width:72px;height:72px}
+.final .incident .map{background-image:url(./eden-p5.webp)}
+.statEmpty{text-align:center;padding:24px 0}
+html:lang(en) body{font-family:Arial,sans-serif;letter-spacing:0}
+html:lang(en) .task p{line-height:1.45;overflow-wrap:anywhere}
+html:lang(en) .tools,html:lang(en) nav{gap:6px}
+html:lang(en) nav button{padding-inline:8px}
+html:lang(en) #padGuide td:is(:nth-child(2),:nth-child(3)) kbd:after{content:''}
+html:lang(en) #guidePref,html:lang(en) .pref{font-size:.875rem}
+html:lang(en) #bladeGuide{padding-left:8px}
+html:lang(en) .realPref small{font-size:.73rem}
+html:lang(en) .lockPref{font-size:.775rem}
+html:lang(en) .task h2{font-size:1.11rem;letter-spacing:0}
+html:lang(en) .entry{font-size:.87rem;gap:8px}
+html:lang(en) .keyGuide{letter-spacing:0}
+html:lang(en) #chapter{max-width:6.2rem}
+html:lang(en) #content .pref>.select{max-width:60%}
+html:lang(en) .assignment{font-size:.72rem}
+@media(min-width:761px) and (max-width:1490px){
+ .top{grid-template-columns:auto 1fr auto}
+ .top nav{justify-self:center}
+ .top .tools{gap:6px}
+ .top .tools .fine{padding-inline:8px}
+}
+@media(min-width:761px) and (max-width:1210px){
+ .top .tools .fine i,.top nav i{display:none}
+ html:lang(en) .top nav button{padding-inline:4px;font-size:.85rem}
+}
+@media(max-width:970px){
+ .top .tools{gap:3px}
+ .top .tools .fine{padding-inline:5px;font-size:.79rem}
+ html:lang(en) .tools #keySettings span{display:none}
+ html:lang(en) .tools #keySettings i{display:inline-flex}
+ html:lang(en) .top nav button{font-size:clamp(.71rem,2.88vw,.83rem);padding-inline:4px}
+}
+@media(max-width:760px){
+ html:lang(en) .top nav{justify-content:space-between;gap:0}
+ html:lang(en) nav button i{display:none}
+ html:lang(en) .task h2{font-size:.98rem}
+ .scoreboard{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:505px){
+ .tools #keySettings span,.tools #room span{display:none}
+ .tools #keySettings i,.tools #room i{display:inline-flex}
+ .tools #keySettings,.tools #room{width:30px}
+ html:lang(en) .bladePref .select{width:8rem}
+ html:lang(en) .prefbody .realPref,html:lang(en) .prefbody #guidePref{grid-column:1/-1}
+ html:lang(en) .prefbody{grid-template-columns:1fr}
+}

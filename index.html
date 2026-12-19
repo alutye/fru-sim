@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
 <meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
-<link rel="stylesheet" href="./style.css?v=44">
+<link rel="stylesheet" href="./style.css?v=46">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -27,6 +27,7 @@
    <button data-mode="p5" aria-pressed="false"><i data-icon="sword"></i>P5<span class="longTitle"> 最終</span></button>
   </nav>
   <div class="tools">
+   <button id="language" class="fine" lang="en" title="English">EN</button>
    <button id="sound" class="plain" aria-label="効果音をオン" title="効果音をオン"><i data-icon="mute"></i></button>
    <button id="room" class="fine" title="同時練習のルーム"><i data-icon="group"></i><span>ルーム</span></button>
    <button id="keySettings" class="fine" title="キーコンフィグ" aria-label="キー設定" aria-haspopup="dialog"><i data-icon="keyboard"></i><span>キー設定</span></button>
@@ -44,7 +45,8 @@
   <div class="prefbody">
    <div class="pref"><label for="speed">再生速度</label><div class="select"><select id="speed" aria-label="再生速度"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="0">手動</option></select></div></div>
    <div class="pref realPref"><label for="realMode">本番モード <small>点・円も非表示</small></label><button id="realMode" role="switch" aria-checked="false" aria-label="本番モード" title="移動のヒントと目標の点・円をすべて隠します"><span></span></button></div>
-   <div class="pref"><label for="guide">移動ガイド</label><button id="guide" role="switch" aria-checked="true" aria-label="移動ガイド"><span></span></button></div>
+   <button id="raidStats" hidden><span>連続成功 <b id="raidCurrent">0</b></span><span>最高 <b id="raidBest">0</b></span><strong>ミス分析</strong></button>
+   <div class="pref" id="guidePref"><label for="guide">移動ガイド</label><button id="guide" role="switch" aria-checked="true" aria-label="移動ガイド"><span></span></button></div>
    <div class="pref bladePref" id="bladePref" hidden>
     <label for="bladeGuide">エクサの避け方</label>
     <div class="select"><select id="bladeGuide">
@@ -150,5 +152,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=45"></script>
+<script type="module" src="./app.js?v=46"></script>
 </body></html>
