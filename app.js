@@ -1,9 +1,10 @@
+import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=49';
 import {displayTime,publishAt} from './net-sync.js?v=48';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=48';
+import {installLanguage,isEnglish,localized} from './english.js?v=49';
 import {createRecords} from './records.js?v=46';
 import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=48';
+import {englishHelp} from './help-en.js?v=49';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -308,6 +309,11 @@ function runMouse(next){
  sendKeys();
 }
 function newSet(msg,roll=true,keep=false){
+ if(net?.cloud){
+  if(net.owner)input({type:'setup',mode,opts,roll,repeat:keep});
+  if(msg)toast(msg);
+  return;
+ }
  if(roll)data=generate(opts,me);
  steps=build(mode,data,bladeMethod);resetRun();ready(0,false,keep);
  if(msg)toast(msg)
@@ -688,7 +694,8 @@ function update(){
  members();timeline();clockText();roomControls();
 }
 function action(){
- if(dialog.open||visitor())return;
+ if(dialog.open||follower())return;
+ if(net?.cloud){if(state==='run')pause();else input({type:'start'});return}
  if(state==='run'){
   if(lead||rate||flight||awaitingParty){pause();return}
   if(s.skill&&!demo&&!guard&&!canProtect(s,elapsed)){
@@ -713,6 +720,7 @@ function action(){
  last=performance.now();state='run';update();ping(560)
 }
 function pause(){
+ if(net?.cloud&&net.owner){clearInput();if(state==='run')input({type:'pause'});return}
  if(visitor()){clearInput();input({type:'stop'});return}
  if(state==='run'){
    state='pause';clearInput();
@@ -843,7 +851,7 @@ function controller(now){
  if(pad.zoom!==1)camera.view.scale(pad.zoom);
  if(pad.pause)pause();
  else if(pad.phase){
-   if(visitor())toast('練習タブの切り替えはホストが操作します');
+   if(follower())toast('練習タブの切り替えはホストが操作します');
    else{
      nextPracticeTab(practiceTabs,mode)?.click();
      // A stick already tilted during a tab change must return to neutral
@@ -851,7 +859,8 @@ function controller(now){
      padDrift=pad.dir.some(Boolean);analog=[0,0];
      return;
    }
- }else if(pad.retry&&!visitor()){
+  }else if(pad.retry&&!follower()){
+   if(net?.cloud){input({type:'jump',idx:practiceStart,repeat:true});return}
    const start=practiceStart;
    steps=build(mode,data,bladeMethod);resetRun();ready(start,false,true);
    toast('同じ配置でやり直し');
@@ -866,7 +875,7 @@ function controller(now){
  analog=state==='run'&&!demo&&!flight&&!awaitingParty?pad.dir:[0,0];
  if(visitor()&&state==='run'){
    const d=direction(),stop=!d.some(Boolean);
-   if((stop||now-sentAt>32)&&(Math.abs(d[0]-lastDir[0])>.006||Math.abs(d[1]-lastDir[1])>.006||stop&&lastDir.some(Boolean)))sendKeys();
+   if((stop||!lastDir.some(Boolean)||now-sentAt>(net?.cloud?100:32))&&(Math.abs(d[0]-lastDir[0])>.006||Math.abs(d[1]-lastDir[1])>.006||stop&&lastDir.some(Boolean)))sendKeys();
  }else lastDir=[0,0];
 }
 function movement(dt){
@@ -1014,20 +1023,25 @@ document.addEventListener('keydown',e=>{
  if(id==='sprint'||id==='guard')useAction(id);
  if(id==='go')action();
  if(id==='lb')activateLB();
- if(!visitor()&&id==='restart')newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
+ if(!follower()&&id==='restart')newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
  if(id==='pause')pause();
 });
 document.addEventListener('keyup',e=>{if(keys.delete(e.code))sendKeys()});
 window.addEventListener('blur',()=>{analog=[0,0];lastDir=[0,0];if(!net||visitor())pause();else clearInput()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 $('#members').onclick=e=>{const b=e.target.closest('[data-role]');if(b)chooseRole(Number(b.dataset.role))};
-list.onclick=e=>{if(visitor())return;const b=e.target.closest('[data-jump]');if(b){streak=0;ready(Number(b.dataset.jump))}};
+function jumpTo(index){
+ if(follower())return;
+ if(net?.cloud){input({type:'jump',idx:index});return}
+ streak=0;ready(index);
+}
+list.onclick=e=>{const b=e.target.closest('[data-jump]');if(b)jumpTo(Number(b.dataset.jump))};
 btn.onclick=action;
 $('#reset').onclick=e=>newSet(e.shiftKey?'同じ配置でリセット':'練習開始時に再抽選します',false,e.shiftKey);
 $('#roll').onclick=()=>newSet('配置を再抽選しました');
 $('#useLB').onclick=activateLB;
-$('#chapter').onchange=e=>{if(visitor())return;e.target.blur();streak=0;ready(Number(e.target.value))};
-$('#speed').onchange=e=>{rate=Number(e.target.value);e.target.blur();update()};
+$('#chapter').onchange=e=>{e.target.blur();jumpTo(Number(e.target.value))};
+$('#speed').onchange=e=>{rate=Number(e.target.value);e.target.blur();if(net?.cloud&&net.owner)input({type:'speed',rate});update()};
 fieldChoice.onchange=()=>{
  fieldChoice.blur();
  try{localStorage.setItem(fieldKey,fieldChoice.value)}catch{}
@@ -1045,6 +1059,7 @@ routeChoice.onchange=()=>{
    guideSince=elapsed;
  }
  setBladeGuide(steps,bladeMethod);
+ if(net?.cloud&&net.owner)input({type:'route',method:bladeMethod});
  saveGuide();update();
 };
 lockChoice.onchange=()=>{lockChoice.blur();saveGuide();update()};
@@ -1131,7 +1146,7 @@ $('#mouseSettings').onclick=()=>{
 };
 $('#help').onclick=()=>{
  if(isEnglish()){
-   modal('How to practice',englishHelp({key,padKey,shortcut,statusImages,names,localized}),'<button class="primary" id="got">Close</button>');
+   modal('How to practice',englishHelp({key,padKey,shortcut,statusImages,names,localized,cloudEndpoint}),'<button class="primary" id="got">Close</button>');
    $('#got').onclick=()=>dialog.close();return;
  }
  modal('練習のしかた',`
@@ -1179,6 +1194,7 @@ $('#help').onclick=()=>{
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
  <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
+ ${cloudEndpoint?'<p>「Cloudflare」ではサーバーが進行と判定を担当します。Ping はサーバーとの往復時間です。進行役が退出すると、次に参加した人に操作権が移ります。</p>':''}
  <p>「自動」では別の端末と直接通信を試し、つながらない場合は中継を使います。ルームの数値は各参加者とホスト間の往復時間（Ping）です。自分の移動は入力直後から表示し、判定はホストが行います。直接通信が不安定な場合は全員「中継のみ」で作り直してください。ホストがタブを閉じると終了します。</p>
  <h3>ダメ低と被弾記録</h3>
  <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚、またはダメ低中にもう1枚受けると練習が止まります。塔や竜頭などの担当ミスは別に判定します。</p>
@@ -1254,6 +1270,9 @@ const guests=new Map();
 const prediction=createPrediction();
 let remoteFrame=null,displayed=null,remoteLinks=[],nextLinkPaint=0;
 const visitor=()=>!!net&&!net.host;
+const follower=()=>visitor()&&!net.owner;
+const canManage=()=>!!(net?.host||net?.owner);
+const isInvite=code=>validCode(code)||!!cloudEndpoint&&cloudCode(code);
 const seats=()=>!net?[]:net.host?[me,...Array.from(guests.values(),a=>a.role)]:roster;
 const occupant=i=>Array.from(guests.values()).find(a=>a.role===i);
 const newActor=(role,point)=>({role,ack:0,p:[...point],casts:freshCasts(!!s.back),dir:[0,0],dest:null,damage:null,guard:!!s.back,
@@ -1283,7 +1302,7 @@ function paintLinks(){
    const i=Number(node.dataset.ping),entry=links[i];
    if(!Array.isArray(entry))continue;
    const [via,rtt]=entry;
-   const method=(isEnglish()?{local:'Local',relay:'Relay',rtc:'Direct'}:{local:'同一端末',relay:'中継',rtc:'直接'})[via];
+   const method=(isEnglish()?{local:'Local',relay:'Relay',rtc:'Direct',cloud:'CF'}:{local:'同一端末',relay:'中継',rtc:'直接',cloud:'CF'})[via];
    const ms=Number.isFinite(rtt)?rtt+'ms':'…';
    const title=via==='host'?'HOST':method?method+' '+ms:'…';
    const label=node.hasAttribute('data-method')||via==='host'?title:ms;
@@ -1419,6 +1438,7 @@ function applyView(m){
  if(!Number.isInteger(m.idx)||!Number.isInteger(m.me)||!roles[m.me]||!['song','all','crystal','p5'].includes(m.mode)||!['ready','run','pause','fail','done'].includes(m.state))return;
  if(!Array.isArray(m.poses)||m.poses.length!==8||!m.poses.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.hypot(...p)<150))return;
  const fresh=!viewKey||round!==m.round||mode!==m.mode;
+ const promoted=net.cloud&&net.owner&&roster.length>0&&roster[0]!==m.me;
  const arrival=performance.now(),age=net.age(m.at,arrival);
  const restart=fresh||me!==m.me||state!=='run'||m.state!=='run'||rate!==m.rate;
  const former=remoteFrame;
@@ -1428,6 +1448,7 @@ function applyView(m){
    try{next=build(m.mode,m.data,bladeMethod)}catch{return}
    if(!next[m.idx])return;
    mode=m.mode;data=m.data;steps=next;round=m.round;
+   if(net.cloud&&m.state==='ready')practiceStart=m.idx;
  }
  if(!steps[m.idx])return;
  const change=m.me!==me||idx!==m.idx||fresh;
@@ -1463,6 +1484,7 @@ function applyView(m){
  if(state!=='run'||flight||fresh)clearInput();
  syncGuestTime(arrival);
  refreshGuest(change);
+ if(promoted&&roomOpen&&dialog.open&&$('#roomSeats'))openLobby();
 }
 function syncGuestTime(now){
  if(!remoteFrame)return;
@@ -1502,7 +1524,7 @@ function drawGuest(now){
    inside:positionOK(visual)});
 }
 function dropped(key){
- if(visitor()){leaveRoom('ホストとの接続が終了しました');return}
+ if(visitor()){leaveRoom(net.cloud?'Cloudflare との接続が終了しました。':'ホストとの接続が終了しました');return}
  const a=guests.get(key);if(!a)return;
  if(walk)walk.poses[a.role]=a.p;
  guests.delete(key);toast(roles[a.role]+' はNPCに交代しました');refreshRoom();
@@ -1557,7 +1579,7 @@ function syncJobPicker(connected){
 }
 
 function roomControls(){
- const other=visitor(),occupied=seats();
+ const other=follower(),occupied=seats();
  $('#room span').textContent=net?'ルーム '+occupied.length+'/8':'ルーム';
  $('#room').classList.toggle('on',!!net);
  $('#partyLabel').textContent=net?occupied.length+'/8':'';
@@ -1569,15 +1591,16 @@ function roomControls(){
  $('.keyGuide').classList.toggle('guest',other);
  if(!roomOpen||!dialog.open||!net||!$('#roomSeats'))return;
  $('#roomStatus').textContent=networkNote;
- $('#toBoard').disabled=other&&!viewKey;
+ $('#toBoard').disabled=visitor()&&!viewKey;
  $('#roomCount').textContent=occupied.length+' / 8人';
  syncJobPicker(occupied.includes(me));
  $('#roomHint').textContent=state==='ready'?'空き枠を選ぶと担当ロールを交代できます。':'ロールの交代はホストがリセットすると可能になります。';
  $('#roomSeats').innerHTML=roles.map((r,i)=>{
    const busy=occupied.includes(i),self=i===me;
-   const label=busy?(i===occupied[0]?(self?'自分・ホスト':'ホスト'):self?'自分':'参加中'):'NPC';
-   const link=busy&&i!==occupied[0]?'<small data-ping="'+i+'" data-method>…</small>':'';
-   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'||(other&&!viewKey)?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+shortName(jobs[i])+'</span><small>'+label+'</small>'+link+'</button>'
+   const leader=net.cloud?(self?'自分・進行役':'進行役'):(self?'自分・ホスト':'ホスト');
+   const label=busy?(i===occupied[0]?leader:self?'自分':'参加中'):'NPC';
+   const link=busy&&(net.cloud||i!==occupied[0])?'<small data-ping="'+i+'" data-method>…</small>':'';
+   return '<button data-seat="'+i+'" class="'+(i<2?'tank':i<4?'heal':'dps')+'" aria-pressed="'+self+'" '+(busy||state!=='ready'||(visitor()&&!viewKey)?'disabled':'')+'>'+jobIcon(i)+'<b>'+r+'</b><span>'+shortName(jobs[i])+'</span><small>'+label+'</small>'+link+'</button>'
  }).join('');
  paintLinks();
 }
@@ -1597,17 +1620,29 @@ function openLobby(){
      '<p>最大8人で同じ盤面を操作できます。空いているロールはNPCが担当します。</p><div class="joinBox"><div class="transport"><label for="roomTransport">接続方法</label><div class="select"><select id="roomTransport"><option value="auto">自動</option><option value="relay">中継のみ</option><option value="rtc">直接通信のみ</option></select></div></div><label for="joinCode">招待コードまたはリンク</label><div><input id="joinCode" autocomplete="off" spellcheck="false" placeholder="10文字のコード"><button id="join" class="primary">参加する</button></div><p id="joinError" role="alert"></p></div><p class="smallNote">自動では同じブラウザー内、直接通信（PeerJS Cloud）、暗号化中継（itty.ws）の順に試します。信頼できる仲間とだけコードを共有してください。音声・映像は送信しません。</p>',
      '<button class="primary" id="makeRoom">ルームを作成</button>');
    const field=$('#joinCode');
-   if(validCode(roomCode(location.hash)))field.value=roomCode(location.hash);
+   if(cloudEndpoint){
+    const sel=$('#roomTransport');
+    sel.add(new Option('Cloudflare','cloud'),0);
+    sel.value='cloud';
+    const note=document.createElement('p');note.className='smallNote';
+    note.textContent=isEnglish()?'Cloudflare runs the encounter. If the leader leaves, another player takes over. Invitations starting with CF- connect automatically.':'Cloudflare で進行と判定を行います。進行役が抜けると次の参加者に交代します。CF- で始まる招待コードは自動で接続先を選びます。';
+    sel.closest('.transport').after(note);
+    field.placeholder=isEnglish()?'Invite code or link':'招待コードまたはリンク';
+   }
+   if(isInvite(roomCode(location.hash))){
+    field.value=roomCode(location.hash);
+    if(cloudEndpoint&&!cloudCode(field.value))$('#roomTransport').value='auto';
+   }
    $('#makeRoom').onclick=()=>startRoom('');
    $('#join').onclick=()=>{
      const code=roomCode(field.value);
-     if(!validCode(code)){$('#joinError').textContent='10文字の招待コードを確認してください。';return}
+     if(!isInvite(code)){$('#joinError').textContent=cloudEndpoint?'ルームが見つかりません。招待コードを確認してください。':'10文字の招待コードを確認してください。';return}
      startRoom(code);
    };
    field.onkeydown=e=>{if(e.key==='Enter')$('#join').click()};
    return;
  }
- const host=net.host;
+ const host=canManage();
  modal(host?'ルームを管理':'パーティ練習',
    `<div class="invite"><div><small>招待コード</small><strong id="inviteCode"></strong></div><button class="fine" id="copyInvite">招待リンクをコピー</button></div>
    <p id="roomStatus" role="status"></p>
@@ -1619,7 +1654,7 @@ function openLobby(){
    <p id="roomJobStatus" role="status"></p>
    <div class="roomHead"><b>担当ロール</b><span id="roomCount"></span>${host?'<button class="fine" id="roomPartyJobs">編成を変更</button>':''}</div>
    <div id="roomSeats"></div><p class="smallNote"><span id="roomHint"></span>${host?'自分とNPCのジョブを変更できます。':'開始と進行はホストが操作します。'}</p>`,
-   '<button class="fine" id="exitRoom">'+(host?'ルームを終了':'退出する')+'</button><button class="primary" id="toBoard">盤面へ</button>');
+   '<button class="fine" id="exitRoom">'+(host&&!net.cloud?'ルームを終了':'退出する')+'</button><button class="primary" id="toBoard">盤面へ</button>');
  $('#inviteCode').textContent=net.room;
  $('#roomJob').onchange=e=>changeOwnJob(e.target.value);
  if(host)$('#roomPartyJobs').onclick=()=>openJobEditor(true);
@@ -1627,7 +1662,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=48':'?v=48')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=49':'?v=49')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };
@@ -1638,7 +1673,10 @@ function startRoom(code,transport=$('#roomTransport')?.value||'auto'){
  rate=rate||1;$('#speed').value=String(rate);
  newSet('',false);
  networkNote=code?'ホストに接続中…':'オンライン接続を準備中…';
- net=connectRoom({code,transport,role:me,receive:roomMessage,drop:dropped,status:(note,failed)=>{
+ const cloud=cloudEndpoint&&(code?cloudCode(code):transport==='cloud');
+ if(!cloud&&transport==='cloud')transport='auto';
+ const connect=cloud?openCloud:connectRoom;
+ net=connect({code,transport,role:me,mode,jobs,rate,opts,method:bladeMethod,receive:roomMessage,drop:dropped,status:(note,failed)=>{
     if(note!==networkNote&&visitor()&&viewKey){
       if(note.includes('再接続中')){clearInput();prediction.reset();lastDir=[0,0];analog=[0,0]}
       if(!dialog.open)toast(note);
@@ -1665,9 +1703,9 @@ $('#room').onclick=openLobby;
 $('#jobSetup').onclick=()=>openJobEditor(false);
 function openJobEditor(fromLobby){
  if(net&&!seats().includes(me))return;
- const self=me,guest=visitor(),draft=jobs.slice();
+ const self=me,guest=follower(),draft=jobs.slice();
  if(guest&&pendingJob?.role===self)draft[self]=pendingJob.code;
- const canEdit=i=>!net||i===self||(!guest&&!occupant(i));
+ const canEdit=i=>!net||i===self||(!guest&&!seats().includes(i));
  const rows=roles.map((role,i)=>{
    const groups=jobOptions(i,draft[i]);
    return '<label class="jobRow '+(i<2?'tank':i<4?'heal':'dps')+'"><span class="jobPreview">'+jobIcon(i)+'</span><b>'+role+'</b><span class="select"><select aria-label="'+role+' のジョブ" data-slot="'+i+'" '+(canEdit(i)?'':'disabled')+'>'+groups+'</select></span></label>';
@@ -1690,7 +1728,8 @@ function openJobEditor(fromLobby){
      dialog.close();changeOwnJob(draft[self]);return;
    }
    const next=jobs.map((old,i)=>canEdit(i)&&!controls[i].disabled?draft[i]:old);
-   setJobs(next,!net);update();sendRoomNow();
+   if(net?.cloud)input({type:'jobs',jobs:next});
+   else{setJobs(next,!net);update();sendRoomNow()}
    if(fromLobby&&net)openLobby();else dialog.close();
  };
 }
@@ -1700,4 +1739,4 @@ window.addEventListener('resize',()=>{clearTimeout(handler);handler=setTimeout(r
 installLanguage(()=>{showBindings();update();resize()});
 showBindings();resize();ready();requestAnimationFrame(frame);
 if('ResizeObserver' in window)new ResizeObserver(()=>{clearTimeout(handler);handler=setTimeout(resize,85)}).observe($('.board'));
-if(location.hash.startsWith('#room=')&&validCode(roomCode(location.hash)))openLobby();
+if(location.hash.startsWith('#room=')&&isInvite(roomCode(location.hash)))openLobby();

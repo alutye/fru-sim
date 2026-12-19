@@ -367,6 +367,16 @@ Escで取消|Esc to cancel
 参加中|Joined
 ルームを終了しました|Room closed
 ルームから退出しました|Left the room
+自分・進行役|You · Leader
+進行役|Leader
+Cloudflare 接続済み ・ 進行役|Cloudflare connected · Leader
+Cloudflare 接続済み|Cloudflare connected
+Cloudflare との接続が終了しました|Disconnected from Cloudflare.
+Cloudflare に接続できません|Could not connect to Cloudflare.
+自動を選んでルームを作成し直してください|Select Auto and create a new room.
+ルームが見つかりません|Room not found.
+招待コードを確認してください|Check your invitation code.
+別のコードでルームを作成し直してください|Create a new room with a different code.
 パーティ練習|Party practice
 最大8人で同じ盤面を操作できます|Up to eight players can practice together.
 空いているロールはNPCが担当します|NPCs fill empty roles.
