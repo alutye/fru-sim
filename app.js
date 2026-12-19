@@ -797,18 +797,28 @@ function missReason(stage,event){
   '誘導タンクを最遠にして円範囲を離してください':'誘導タンクが最遠になっていないか、味方が円範囲に入っています'
  })[event.error]??event.error;
 }
+// Keep sentence boundaries in both languages. Japanese soft breaks are
+// presentation-only and never alter the incident log or network message.
+function missLines(message){
+ const text=message.replace(/。(?=.)/g,'。\n').split('\n').map(localized).join('\n');
+ // Keep each tether pair and its measured distance on the same line.
+ const lines=text.includes('↔')?text.replace(/。(?=\n|$)/,'').split(' / ').join('\n'):text;
+ if(isEnglish())return lines;
+ return lines.replace(/(自分の頭割り範囲に|ウォタガの人数が|どちらのウォタガの範囲にも|リターンの記録位置が|鎖の相手とはそれぞれ|の頭割り範囲から|のテイカーに |ゲージの点灯中に|ホットバー中央のLB3ボタンか|、)/g,'$1\u200b')
+   .replace(/(\d)〜(\d)/g,'$1\u2060〜\u2060$2');
+}
 function showMiss(event){
  if(missPrompt.open||demo)return;
  const stage=steps[event.index];
  resetMotion();analog=[0,0];lastDir=[0,0];
  if(visitor()&&state==='run')input({type:'stop'});
  toast('');ping(164,.2);
- $('#missStage').textContent=[roles[me],stageName(stage)].map(localized).join('  ·  ');
- $('#missReason').textContent=localized(missReason(stage,event));
+ $('#missStage').textContent=[roles[me],stageName(stage)].map(localized).join('\u00a0·\u00a0');
+ $('#missReason').textContent=missLines(missReason(stage,event));
  const detail=event.cause&&event.cause!==event.error?String(event.cause):'';
  $('#missCause').hidden=!detail;
- $('#missCause').textContent=detail?localized(detail):'';
- $('#missNote').textContent=localized(state==='done'||event.index===steps.length-1&&event.elapsed>=stage.sec-1e-7?
+ $('#missCause').textContent=detail?missLines(detail):'';
+ $('#missNote').textContent=missLines(state==='done'||event.index===steps.length-1&&event.elapsed>=stage.sec-1e-7?
    '続けると練習結果を表示します。':net?'自分の画面だけ停止中です。続けるとルームの現在の場面に戻ります。':'一時停止中です。続けるとここから再開します。');
  missPrompt.showModal();
  missPrompt.scrollTop=0;
@@ -1920,7 +1930,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=61':'?v=61')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=62':'?v=62')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

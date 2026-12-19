@@ -928,26 +928,29 @@ html:lang(en) .assignment{font-size:.72rem}
    in a shared pause. Use the viewport, including in the narrow board layout. */
 html:has(#missPrompt[open]){overflow:hidden}
 #missPrompt{
- position:fixed;inset:0;margin:auto;text-align:center;max-width:none;width:min(92vw,425px);
- padding:clamp(18px,3vh,30px) clamp(18px,4vw,32px);overflow:auto;overflow-wrap:anywhere;
+ position:fixed;inset:0;margin:auto;text-align:center;max-width:none;width:min(94vw,31rem);
+ padding:clamp(18px,3vh,30px) clamp(16px,4vw,2rem);overflow:auto;line-break:strict;
  background:radial-gradient(ellipse at 50% -10%,#6b344466,transparent 65%),linear-gradient(#151f34,#091629);
  border:1px solid #d99a92ab;border-radius:16px;
  box-shadow:0 20px 80px #020410ab,inset 0 0 0 4px #0b132566,inset 0 0 0 5px #dc968226
 }
 #missPrompt::backdrop{background:#020713ad;backdrop-filter:none}
-.missBanner{display:flex;align-items:center;gap:16px;justify-content:center}
-.missBanner:before,.missBanner:after{content:"";height:1px;width:22%;background:linear-gradient(90deg,transparent,#e5a189)}
+/* Let only the ornaments shrink when the UI font scales up. */
+.missBanner{display:flex;align-items:center;gap:clamp(6px,3vw,16px)}
+.missBanner:before,.missBanner:after{content:"";height:1px;flex:1 1 0;min-width:0;background:linear-gradient(90deg,transparent,#e5a189)}
 .missBanner:after{transform:scaleX(-1)}
-#missTitle{font:700 clamp(2.5rem,7vw,3.3rem)/1 Georgia,serif;color:#ff9a91;letter-spacing:.12em;padding-left:.12em;text-shadow:0 0 23px #ef4b695c}
+#missTitle{white-space:nowrap;flex:none;font:700 min(13vw,clamp(2.5rem,7vw,3.3rem))/1 Georgia,serif;color:#ff9a91;letter-spacing:.12em;padding-left:.12em;text-shadow:0 0 23px #ef4b695c}
+#missPrompt p{white-space:pre-line;overflow-wrap:break-word;text-wrap:balance}
+#missPrompt:lang(ja) p{word-break:keep-all}
 #missStage{font-size:.9rem;color:var(--gold);margin:10px 0 16px;font-weight:600}
-#missReason{font-size:clamp(1.06rem,3.5vw,1.22rem);line-height:1.52;color:#fff;font-weight:700;text-wrap:balance}
-#missCause{font-size:.92rem;color:#d5e2f1;margin-top:7px;line-height:1.65;white-space:pre-line}
-#missNote{color:#afc2db;font-size:.85rem;line-height:1.6;margin:18px 0 14px;text-wrap:balance}
-#continueMiss{width:min(100%,252px);height:47px}
+#missReason{font-size:clamp(1.06rem,3.5vw,1.22rem);line-height:1.52;color:#fff;font-weight:700}
+#missCause{font-size:.92rem;color:#d5e2f1;margin-top:7px;line-height:1.65}
+#missNote{color:#afc2db;font-size:.85rem;line-height:1.6;margin:18px 0 14px}
+#continueMiss{white-space:nowrap;width:min(100%,16rem);min-height:47px;height:3rem}
 #continueMiss:focus-visible{outline-offset:3px}
 @media(max-height:460px){
  #missPrompt{padding-block:14px;max-height:96svh}
- #missTitle{font-size:2.1rem}
+ #missTitle{font-size:min(13vw,2.1rem)}
  #missStage,#missNote{margin-block:7px}
- #continueMiss{height:41px}
+ #continueMiss{min-height:41px;height:2.6rem}
 }
