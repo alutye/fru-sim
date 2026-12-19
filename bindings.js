@@ -14,12 +14,12 @@ export const groups=[
 ];
 export const vectors=new Map([['up',[0,-1]],['down',[0,1]],['left',[-1,0]],['right',[1,0]]]);
 export const padNames=['× / A','○ / B','□ / X','△ / Y','L1 / LB','R1 / RB','L2 / LT','R2 / RT','SHARE / View','OPTIONS / Menu','L3 / LS','R3 / RS',
- 'L2+× / LT+A','L2+○ / LT+B','L2+□ / LT+X','L2+△ / LT+Y'];
+ 'L2+A','L2+B','L2+X','L2+Y'];
 // The last four entries are logical bindings. They are never D-pad indices.
 export const chordBase=12;
 export const isChord=code=>Number.isInteger(code)&&code>=chordBase&&code<padNames.length;
 export function shortPadName(code){
- return padNames[code].split(' / ')[isChord(code)?0:1];
+ return isChord(code)?padNames[code]:padNames[code].split(' / ')[1];
 }
 export const defaults={
  keyboard:{

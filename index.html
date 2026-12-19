@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080f1e">
 <title>絶エデン P4・P5 ｜ ギミック練習シミュレーター</title>
 <meta name="description" content="絶エデンP4・P5のソロ・パーティ練習用。光と闇の竜詩、時間結晶と最終フェーズの配置・移動を回転・拡大できる2D盤面で練習できます。">
-<link rel="stylesheet" href="./style.css?v=38">
+<link rel="stylesheet" href="./style.css?v=39">
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
@@ -49,6 +49,16 @@
   </div>
  </section>
  <section class="arena" aria-label="練習フィールド">
+  <div class="castRail" role="group" aria-label="敵の詠唱">
+   <div class="enemyCast" hidden>
+    <div class="castTitle"><strong></strong><span></span></div>
+    <div class="castTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+   </div>
+   <div class="enemyCast" hidden>
+    <div class="castTitle"><strong></strong><span></span></div>
+    <div class="castTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+   </div>
+  </div>
   <div class="board">
    <img id="floor-art" src="./eden-p4.webp" width="1440" height="1440" fetchpriority="high" alt="" hidden>
    <img id="floor-p5" src="./eden-p5.webp" width="1440" height="1440" alt="" hidden>
@@ -66,23 +76,6 @@
     <span id="autoRunState" hidden role="status">オートラン</span>
     <div id="fieldStatus" aria-hidden="true"></div>
    </div>
-   <div id="barDock">
-    <div id="hotbar" role="group" aria-label="アクション">
-    <button id="sprint" type="button" disabled aria-label="スプリント">
-     <img src="./status/sprint.png" width="44" height="44" alt="" draggable="false">
-     <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span id="sprintLabel" class="cooldown"></span><span class="activeTime"></span>
-    </button>
-    <button id="protect" type="button" disabled aria-label="アームズレングス">
-     <img id="protectIcon" src="./status/arms-length.png" width="44" height="44" alt="" draggable="false">
-     <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span id="protectLabel" class="cooldown"></span><span class="activeTime"></span>
-    </button>
-    <button id="useLB" type="button" disabled aria-label="リミットブレイク LB3">
-     <img src="./status/limit-break.png" width="44" height="44" alt="" draggable="false">
-     <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span class="lbText">LB</span>
-    </button>
-    </div>
-   </div>
-   <div id="akhCast" hidden></div>
    <div id="mini"></div>
    <div id="exaDir" aria-label="発光した組の進行方向" hidden></div>
    <button id="damage" hidden title="被弾記録を確認">ダメ低</button>
@@ -95,17 +88,34 @@
    </div>
    <div id="float" hidden></div>
   </div>
-  <div class="keyGuide">
-   <table aria-label="操作ガイド">
-    <thead><tr><th scope="col">操作</th><th scope="col">移動</th><th scope="col">視点</th>
-     <th scope="col" id="startLabel">開始</th><th scope="col">停止</th><th scope="col">やり直し</th><th scope="col">P4 / P5</th>
-     <th scope="col">スプリント</th><th scope="col" id="guardLabel">アムレン</th><th scope="col">LB</th>
-    </tr></thead>
-    <tbody>
-     <tr id="keyboardGuide"><th scope="row" aria-label="キーボード"><i data-icon="keyboard"></i><span>キーボード</span></th></tr>
-     <tr id="padGuide"><th scope="row" aria-label="コントローラー"><i data-icon="gamepad"></i><span>パッド</span></th></tr>
-    </tbody>
-   </table>
+  <div class="actionStrip">
+   <div class="keyGuide">
+    <table aria-label="操作ガイド">
+     <thead><tr><th scope="col">操作</th><th scope="col">移動</th><th scope="col">視点</th>
+      <th scope="col" id="startLabel">開始</th><th scope="col">停止</th><th scope="col">やり直し</th><th scope="col">P4 / P5</th>
+     </tr></thead>
+     <tbody>
+      <tr id="keyboardGuide"><th scope="row" aria-label="キーボード"><i data-icon="keyboard"></i><span>キーボード</span></th></tr>
+      <tr id="padGuide"><th scope="row" aria-label="コントローラー"><i data-icon="gamepad"></i><span>パッド</span></th></tr>
+     </tbody>
+    </table>
+   </div>
+   <div id="barDock">
+    <div id="hotbar" role="group" aria-label="アクション">
+     <button id="protect" type="button" disabled aria-label="アームズレングス">
+      <img id="protectIcon" src="./status/arms-length.png" width="44" height="44" alt="" draggable="false">
+      <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span id="protectLabel" class="cooldown"></span><span class="activeTime"></span>
+     </button>
+     <button id="useLB" type="button" disabled aria-label="リミットブレイク LB3">
+      <img src="./status/limit-break.png" width="44" height="44" alt="" draggable="false">
+      <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span class="lbText">LB</span>
+     </button>
+     <button id="sprint" type="button" disabled aria-label="スプリント">
+      <img src="./status/sprint.png" width="44" height="44" alt="" draggable="false">
+      <span class="skillKeys"><kbd></kbd><kbd class="padCap"></kbd></span><span id="sprintLabel" class="cooldown"></span><span class="activeTime"></span>
+     </button>
+    </div>
+   </div>
   </div>
  </section>
  <section class="card now">
@@ -130,5 +140,5 @@
  <div id="dfoot"></div>
 </dialog>
 <script defer src="./vendor/peerjs-1.5.5.min.js"></script>
-<script type="module" src="./app.js?v=38"></script>
+<script type="module" src="./app.js?v=39"></script>
 </body></html>

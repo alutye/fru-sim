@@ -1,6 +1,6 @@
-import {defaults,chordBase,isChord} from './bindings.js?v=38';
+import {defaults,chordBase,isChord} from './bindings.js?v=39';
 // Gamepad API standard mapping. Digital actions fire on a rising edge.
-// Sticks have a radial dead zone; diagonals never exceed full run speed.
+// Movement has a radial dead zone; diagonals never exceed full run speed.
 export function stick(x=0,y=0,dead=.19){
  const n=Math.hypot(x,y);
  if(!Number.isFinite(n)||n<=dead)return [0,0];
@@ -30,11 +30,12 @@ export function padReader(){
    };
    if(enabled&&active===pad.index){
      result.dir=stick(pad.axes[0],pad.axes[1]);
-     const [pan,tilt]=stick(pad.axes[2],pad.axes[3],.21);
+     // Ignore vertical input even when applying the rotation dead zone.
+     const [pan]=stick(pad.axes[2],0,.21);
      result.yaw=pan*elapsed*3.25;
      const cameraDown=i=>Number(i>=4&&i<chordBase&&!!buttons[i]);
-     const zoom=cameraDown(map.zoomNear[0])-cameraDown(map.zoomFar[0])-tilt;
-     result.zoom=Math.exp(Math.max(-1,Math.min(1,zoom))*elapsed*1.35);
+     const zoom=cameraDown(map.zoomNear[0])-cameraDown(map.zoomFar[0]);
+     result.zoom=Math.exp(zoom*elapsed*1.35);
      for(const action of ['go','pause','retry','phase','sprint'])result[action]=map[action].some(press);
      for(const action of ['reset','focus'])result[action]=map[action].some(i=>i>=4&&i<chordBase&&press(i));
      result.lb=lbStage&&map.lb.some(press);

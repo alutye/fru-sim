@@ -475,13 +475,9 @@ nav button[data-mode="p5"] .longTitle{margin-left:-4px}
 #exaDir .dark{color:#dfaaff}
 #exaDir svg{filter:drop-shadow(0 0 3px currentColor)}
 
-#akhCast:not([hidden]){position:absolute;border:1px solid #fcda9c85;z-index:1;border-radius:8px;padding:7px 10px;background:#0b1529e8;color:#ffe6ab;white-space:nowrap;font-size:13px}
-#akhCast:not([hidden]){left:50%;transform:translateX(-50%);bottom:1%;color:#ffe69a;pointer-events:none}
 #exaDir:not([hidden]){top:0;padding:1px 8px}
 @container(max-width:600px){
  .cameraTools button{min-width:25px;height:25px}
- #akhCast:not([hidden]){padding:4px;font-size:11px}
- #akhCast:not([hidden]){bottom:1%}
  #exaDir:not([hidden]){font-size:11px;padding:2px 5px;gap:5px;top:0}
  #exaDir b{font-size:10px}
  #exaDir svg{width:16px;height:16px}
@@ -623,28 +619,30 @@ dialog[open]:has(#bindingList){
  border-radius:6px;padding:2px 4px;gap:2px
 }
 #hotbar{
- --slot:clamp(34px,7.15cqw,62px);
+ --slot:min(clamp(34px,6.5cqw,60px),calc(var(--guide-h) * .52));
  display:flex;align-items:center;gap:clamp(4px,.95cqw,9px);
  user-select:none;-webkit-user-select:none
 }
 #hotbar button{
- position:relative;width:var(--slot);height:var(--slot);padding:1px;flex:none;
+ position:relative;display:block;width:var(--slot);height:var(--slot);padding:0;flex:none;gap:0;
  border:1px solid #a4a9b6;border-radius:16%;background:#071120;
  box-shadow:0 2px 5px #000b,inset 0 0 0 1px #000a;opacity:1
 }
-#hotbar img{width:100%;height:100%;border-radius:13%;pointer-events:none}
+#hotbar img,#hotbar .cooldown{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+#hotbar img{display:block;width:100%;height:100%;object-fit:cover}
+#hotbar :is(.cooldown,.activeTime):empty{display:none}
 #hotbar :disabled img{filter:brightness(.78) saturate(.73)}
 #hotbar #useLB:enabled,#hotbar #protect.recommended{border-color:#fff9be;box-shadow:0 0 0 1px #ffcc65,0 0 12px #ffbb43da,inset 0 0 6px #ffffa0}
 #hotbar button:enabled:hover{filter:brightness(1.18)}
 #hotbar button:enabled:active{transform:translateY(1px);filter:brightness(.9)}
 #hotbar .cooldown:not(:empty){
- position:absolute;inset:1px;display:grid;place-items:center;background:conic-gradient(#03091ed9 var(--wait),#03091e50 0);border-radius:13%;
+ display:grid;place-items:center;background:conic-gradient(#03091ed9 var(--wait),#03091e50 0);
  color:white;font:700 calc(var(--slot)*.45)/1 Arial,sans-serif;text-shadow:0 1px 3px #000,0 0 4px #000;
 }
 #hotbar .lbText{position:absolute;right:5%;bottom:4%;color:white;text-shadow:0 1px 2px #000,0 0 4px #000;font:800 clamp(10px,1.8cqw,16px)/1 Arial,sans-serif}
 .board #damage{top:calc(1% + 43px);right:1%}
 .board #notice{bottom:13%}
-.board:has(#shield:not([hidden]),#limit:not([hidden]),#akhCast:not([hidden])) #notice{bottom:23%}
+.board:has(#shield:not([hidden]),#limit:not([hidden])) #notice{bottom:23%}
 @container(max-width:700px){
  .board:has(#exaDir:not([hidden])) .cameraTools{display:grid;grid-template-columns:repeat(3,1fr)}
  .board:has(#exaDir:not([hidden])) #damage{top:calc(1% + 78px)}
@@ -654,11 +652,11 @@ dialog[open]:has(#bindingList){
  .board:has(#exaDir:not([hidden])) #damage{top:calc(1% + 66px)}
 }
 @container(max-width:550px){
- #shield:not([hidden]),#limit:not([hidden]),#akhCast:not([hidden]){
-  bottom:calc(1.3% + 54px);left:auto;right:1%;transform:none
+ #shield:not([hidden]),#limit:not([hidden]){
+  bottom:1.3%;left:auto;right:1%;transform:none
  }
- .board #notice{bottom:calc(1.3% + 61px)}
- .board:has(#shield:not([hidden]),#limit:not([hidden]),#akhCast:not([hidden])) #notice{bottom:calc(1.3% + 104px)}
+ .board #notice{bottom:10%}
+ .board:has(#shield:not([hidden]),#limit:not([hidden])) #notice{bottom:calc(1.3% + 56px)}
  .fieldRow{padding:3px 4px;gap:2px}
  .partyView .fieldRow{padding:2px;gap:1px}
 }
@@ -672,12 +670,10 @@ dialog[open]:has(#bindingList){
  #fieldStatus.partyView{grid-template-columns:max-content}
  #fieldStatus.partyView:has(.fieldRow:nth-child(6)){grid-template-columns:repeat(2,max-content)}
  .fieldRow{--icon:18px;--text:11px}
- #hotbar{--slot:30px}
 }
-#barDock{position:absolute;bottom:1.3%;right:1%;z-index:1;pointer-events:none}
-#barDock button{pointer-events:auto}
+#barDock{flex:none;padding:0 2px 2px}
 #hotbar .activeTime:not(:empty){
- position:absolute;bottom:-4%;right:-5%;color:#baffea;border:1px solid #74eed992;
+ position:absolute;bottom:0;right:0;color:#baffea;border:1px solid #74eed992;
  background:#081b29;border-radius:4px;font:700 clamp(9px,1.55cqw,14px)/1 Arial,sans-serif;
  padding:1px 2px;font-variant-numeric:tabular-nums
 }
@@ -685,23 +681,49 @@ dialog[open]:has(#bindingList){
 #hotbar :has(.activeTime:not(:empty)){border-color:#80ffda}
 
 /* Both devices share one guide. A connected controller never hides the keyboard. */
-.arena{--guide-h:clamp(76px,5.3rem,112px)}
-@media(min-width:961px) and (min-height:571px){
- .board{width:min(100%,calc(var(--deck) - var(--guide-h)))}
+.arena{--guide-h:clamp(76px,5.3rem,112px);--cast-h:clamp(35px,2.6rem,50px)}
+/* Reserve one line for concurrent enemy casts without moving the playfield. */
+.castRail{
+ display:flex;justify-content:center;gap:3%;width:100%;height:var(--cast-h);flex:none;
+ container-type:inline-size;pointer-events:none;user-select:none
 }
-@media(max-height:715px){.arena{--guide-h:73px}}
+.enemyCast{width:min(48%,23rem);color:#fff1ce;letter-spacing:.02em;text-shadow:0 1px 4px #000}
+.castTitle{display:flex;align-items:baseline;justify-content:space-between;white-space:nowrap;font-size:clamp(11px,2.45cqw,min(20px,1.05rem));line-height:1.35}
+.castTitle span{color:#ffdc93;font-weight:700;font-variant-numeric:tabular-nums}
+.castTrack{
+ height:clamp(7px,1.15cqw,11px);border-radius:10px;margin-top:2px;overflow:hidden;
+ background:#181624;border:1px solid #bc935d;box-shadow:inset 0 1px 3px #070812,0 1px 4px #0008
+}
+.castTrack i{
+ display:block;width:100%;height:100%;transform-origin:left;
+ background:linear-gradient(#ffedb8,#ffbb47 50%,#d67424);
+ border-right:2px solid #fff9dd;box-shadow:0 0 8px #ffb545
+}
+@container(max-width:450px){
+ .enemyCast:first-child:has(+ [hidden]){width:78%}
+ .castTitle{font-size:clamp(12px,3.6cqw,15px)}
+ .enemyCast:has(+ .enemyCast:not([hidden])) .castTitle,.enemyCast + .enemyCast .castTitle{font-size:clamp(10px,3.2cqw,14px)}
+}
+@media(min-width:961px) and (min-height:571px){
+ .board{width:min(100%,calc(var(--deck) - var(--guide-h) - var(--cast-h)))}
+}
+@media(max-height:715px){.arena{--guide-h:73px;--cast-h:34px}}
 @media(orientation:landscape) and (max-height:570px) and (min-width:600px){
  .arena{height:auto;align-self:start}
- .board{width:min(100%,max(235px,calc(var(--deck) - var(--guide-h))))}
+ .board{width:min(100%,max(235px,calc(var(--deck) - var(--guide-h) - var(--cast-h))))}
+}
+.actionStrip{
+ display:flex;flex:none;align-items:flex-end;gap:clamp(6px,1vw,16px);width:100%;
+ height:var(--guide-h);container-type:inline-size
 }
 .keyGuide{
- height:var(--guide-h);width:100%;flex:none;display:flex;align-items:end;overflow-x:auto;scrollbar-width:thin;
+ height:100%;min-width:0;flex:1;display:flex;align-items:end;overflow-x:auto;scrollbar-width:thin;
  container-type:inline-size;--pad-key:#84eee1;--pc-key:#fff0c4
 }
 .keyGuide table{
  width:100%;border-spacing:0;border:1px solid var(--line);border-radius:10px;
  background:linear-gradient(110deg,#101e32d9,#0a1526e0);
- font-size:clamp(11px,1.66cqw,15px);line-height:1.2;letter-spacing:0;
+ font-size:clamp(11px,2.2cqw,min(15px,.84rem));line-height:1.2;letter-spacing:0;
  white-space:nowrap;color:#b4c5da;text-align:center
 }
 .keyGuide :is(th,td){padding:2px 3px}
@@ -724,17 +746,14 @@ dialog[open]:has(#bindingList){
 #padGuide kbd{color:var(--pad-key);border-color:#42958791;background:#153239;border-radius:1em}
 #keyboardGuide td:nth-child(7) kbd{background:none;color:var(--dim);box-shadow:none;border:none}
 .keyGuide.guest :is(td,th):nth-child(n+4):nth-child(-n+7){opacity:.48}
-@container(min-width:650px){
+@container(min-width:505px){
  #padGuide td:is(:nth-child(2),:nth-child(3)) kbd:after{content:'スティック';font-size:.87em}
 }
-@container(max-width:649px){
+@container(max-width:504px){
  .keyGuide tbody th span,.keyGuide thead th:first-child{font-size:0}
  .keyGuide :is(th,td):first-child{padding-left:5px;text-align:center}
  .keyGuide tbody i{margin:0}
  .keyGuide :is(td,th){padding-inline:2px}
-}
-@container(max-width:570px){
- .keyGuide :is(th,td):nth-child(n+8){display:none}
  .keyGuide table{font-size:clamp(10px,2.8cqw,12px)}
 }
 @container(max-width:355px){
@@ -743,8 +762,8 @@ dialog[open]:has(#bindingList){
  .keyGuide kbd+kbd{margin-left:1px}
 }
 .skillKeys{
- position:absolute;bottom:94%;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;min-width:88%;
- font:700 clamp(9px,1.6cqw,14px)/1.1 Arial,sans-serif;letter-spacing:0;white-space:nowrap;
+ position:absolute;bottom:calc(100% + 3px);left:-1px;right:-1px;display:flex;flex-direction:column;text-align:center;
+ font:700 clamp(9px,1.5cqw,min(14px,.71rem))/1.1 Arial,sans-serif;letter-spacing:0;white-space:nowrap;
  border:1px solid #a5b2c5ad;border-radius:4px;background:#0b1628;box-shadow:0 1px 3px #000b;
  overflow:hidden;pointer-events:none;z-index:1
 }
@@ -753,12 +772,31 @@ dialog[open]:has(#bindingList){
  color:#fff0c4;font:inherit;background:#172840;border-radius:0
 }
 .skillKeys kbd.padCap{color:#84eee1;background:#103139;border-top:1px solid #82c6c644}
-@container(max-width:530px){
- .skillKeys{font-size:9px}
- #shield:not([hidden]),#limit:not([hidden]),#akhCast:not([hidden]){bottom:calc(1.3% + 71px)}
- .board #notice{bottom:calc(1.3% + 70px)}
+@container(max-width:430px){
+ #hotbar{--slot:30px;gap:3px}
+ .skillKeys kbd{padding-inline:0}
 }
-@container(max-width:350px){
- .skillKeys{font-size:8px}
- .skillKeys kbd{padding-inline:.12em}
+@media(max-height:715px){
+ .castTitle{font-size:clamp(11px,2.8cqw,14px)}
+ .castTrack{height:7px}
+ .skillKeys{font-size:9px}
+ .keyGuide table{font-size:clamp(10px,2.8cqw,11.5px)}
+}
+@media(max-width:460px){
+ main{
+  grid-template-columns:minmax(0,1fr) max-content;column-gap:8px;
+  grid-template-areas:"now now" "arena arena" "legend legend" "actions skills" "party party" "prefs prefs" "timeline timeline"
+ }
+ .arena,.actionStrip{display:contents}
+ .castRail,.board{grid-area:arena;justify-self:center;align-self:start}
+ .castRail{height:32px}
+ .board{margin-top:32px}
+ .keyGuide{grid-area:legend;width:100%;height:auto}
+ #barDock{grid-area:skills;align-self:center;padding-top:28px}
+ #hotbar{--slot:clamp(31px,9vw,40px);gap:5px}
+ .skillKeys{font-size:9px}
+ .skillKeys kbd{padding-inline:0}
+ .actions{align-self:center;gap:6px}
+ .actions #go{font-size:.93rem;letter-spacing:0;line-height:1.25;gap:4px}
+ .actions #reset{width:42px;padding:0}
 }

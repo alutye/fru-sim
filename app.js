@@ -1,7 +1,8 @@
+import {enemyCasts} from './enemy-casts.js?v=39';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=37';
-import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=38';
-import {editBindings} from './key-settings.js?v=38';
-import {padReader} from './gamepad.js?v=38';
+import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=39';
+import {editBindings} from './key-settings.js?v=39';
+import {padReader} from './gamepad.js?v=39';
 import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=36';
 import {lbOpen,bladeSpeed,bladeClock,faceParty} from './p5.js?v=36';
 import {installJobPins} from './pins.js?v=22';
@@ -76,8 +77,8 @@ function renderGuide(){
  cell(keyboard,directions.map(key),directions.map(keyboardNames).join(' ・ '));
  cell(keyboard,['turnLeft','turnRight'].map(key),'視点回転　'+key('turnLeft')+' / '+key('turnRight')+'　ズーム　'+key('zoomFar')+' / '+key('zoomNear'));
  cell(pad,'左','左スティックで移動');
- cell(pad,'右','右スティックで回転・ズーム');
- for(const id of ['go','pause','retry','phase','sprint','guard','lb']){
+ cell(pad,'右','右スティックの左右でカメラ回転');
+ for(const id of ['go','pause','retry','phase']){
    if(id==='phase')cell(keyboard,'上部タブ','上部のタブでP4・P5を切り替え');
    else if(id==='retry')cell(keyboard,'Shift+'+key('restart'),key('restart')+' でリセット、Shift+'+key('restart')+' で同じ配置');
    else cell(keyboard,key(id),keyboardNames(id));
@@ -90,7 +91,7 @@ function showBindings(){
  p4Keys=keyboardMap(bindings.keyboard,false);
  p5Keys=keyboardMap(bindings.keyboard,true);
  const zoom=['zoomFar','zoomNear'].map(id=>padKey(id).split(' ')[0]).join('・');
- padHint='左スティックで移動 ／ 右スティックで視点 ／ '+zoom+' ズーム';
+ padHint='左スティックで移動 ／ 右スティックで回転 ／ '+zoom+' ズーム';
  renderGuide();
  $('#useLB').setAttribute('aria-label','リミットブレイク LB3 ['+shortcut('lb')+']');
  $('#sprint').setAttribute('aria-label','スプリント ['+shortcut('sprint')+']');
@@ -98,7 +99,7 @@ function showBindings(){
    const codes=bindings.keyboard[id].map(code=>code.replace(/^(Key|Digit)/,''));
    $(selector).setAttribute('aria-keyshortcuts',codes.join(' '));
    if(id!=='go'){
-     $(selector+' kbd').textContent=key(id);
+     $(selector+' kbd').textContent=key(id).replace('Backspace','BS').replace('Num ','N');
      $(selector+' .padCap').textContent=padCap(id);
    }
  }
@@ -305,17 +306,36 @@ function actionDisplay(id,button,now){
  if(button.title!==title)button.title=title;
  return enabled;
 }
+const castBars=Array.from(document.querySelectorAll('.enemyCast'),row=>({
+ row,name:row.querySelector('strong'),seconds:row.querySelector('span'),
+ track:row.querySelector('.castTrack'),fill:row.querySelector('i')
+}));
+function showEnemyCasts(){
+ const active=state==='run'||state==='pause'?enemyCasts(s,elapsed,lead,steps[idx+1]):[];
+ castBars.forEach(({row,name,seconds,track,fill},i)=>{
+   const current=active[i];
+   if(!current){if(!row.hidden)row.hidden=true;return}
+   if(row.hidden)row.hidden=false;
+   if(name.textContent!==current.name){
+     name.textContent=current.name;
+     track.setAttribute('aria-label',current.name+'の詠唱');
+   }
+   const text=(Math.ceil(current.left*10-1e-8)/10).toFixed(1)+'秒';
+   if(seconds.textContent!==text){
+     seconds.textContent=text;
+     track.setAttribute('aria-valuetext','残り'+text);
+   }
+   const progress=String(Math.round(current.progress*100));
+   if(track.getAttribute('aria-valuenow')!==progress)track.setAttribute('aria-valuenow',progress);
+   fill.style.transform='scaleX('+current.progress+')';
+ });
+}
 function clockText(){
- const clock=s.lines?bladeClock(s,elapsed/s.sec):0;
- const cast=$('#akhCast'),now=skillTime();
+ const now=skillTime();
  actionDisplay('sprint',$('#sprint'),now);
  const ready=actionDisplay('guard',$('#protect'),now)&&state==='run'&&canProtect(s,elapsed);
  $('#protect').classList.toggle('recommended',ready);
- cast.hidden=!s.lines||clock<19||!!lead;
- if(!cast.hidden){
-   const label='アク・モーン　'+Math.max(0,27-clock).toFixed(1)+' 秒';
-   if(cast.textContent!==label)cast.textContent=label;
- }
+ showEnemyCasts();
  if(s.lb)limitMeter();
  if(lead){
    const display=lead.toFixed(1);
@@ -499,7 +519,6 @@ function update(){
  const labels={ready:'待機中',run:demo?'お手本':rate?'練習中':'手動練習',pause:'一時停止',fail:'ミス',done:'完了'};
  $('#state').textContent=lead&&playing?'準備中':labels[state]+(s.p5&&!lead&&!done&&!miss?'　'+s.round+'周目':'');
  $('#startLabel').textContent=state==='pause'?'再開':state==='run'&&!rate&&!flight&&!lead?'判定':'開始';
- $('#guardLabel').textContent=protectName()==='堅実魔'?'堅実魔':'アムレン';
  $('.now').dataset.flag=state;
  $('#title').textContent=miss?failure.error:done?(demo?'お手本終了':'練習終了'):flight?s.label+'　'+(beat+1)+' / 2':s.wave?s.label.split('・')[0]+'　'+(s.wave.first+beat)+' / 4':s.label;
  if(lead)$('#title').textContent=s.p5?'P5　最終フェーズ':s.id==='chain'?'光と闇の竜詩':s.id==='clocks'?'時間結晶':'通し練習';
@@ -921,7 +940,7 @@ $('#help').onclick=()=>{
  <p>タッチ操作ではタップで移動し、2本指で回転・拡大縮小・平行移動ができます。</p>
  <p>光塵の剣では、上部に基準点へ向かう2本の発生方向が出ます。上下左右は現在の画面が基準です。矢印は帯の進む方向を示します。</p>
  <h3>コントローラー</h3>
- <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティックで移動します。右スティックは左右でカメラ回転、上下で拡大・縮小します。${padKey('zoomFar')}・${padKey('zoomNear')} で縮小・拡大、${padKey('focus')} で自分を中央に、${padKey('reset')} で北向きに戻せます。</p>
+ <p>標準配列のゲームパッドを接続し、この画面でボタンを押すと認識します。左スティックで移動します。右スティックは左右でカメラを回転します。${padKey('zoomFar')}・${padKey('zoomNear')} で縮小・拡大、${padKey('focus')} で自分を中央に、${padKey('reset')} で北向きに戻せます。</p>
  <p>${padKey('go')} で開始・再開・手動判定、${padKey('pause')} で一時停止、${padKey('retry')} で同じ配置の開始位置に戻ります。${padKey('phase')} でP4とP5を切り替えます。ルームではホストが進行を操作します。</p>
  <p>${padKey('guard')} でアムレン・堅実魔、${padKey('lb')} でLB3、${padKey('sprint')} でスプリント。アムレン・堅実魔とLB3が同じボタンの場合、LBの場面ではLB3が優先されます。</p>
  <h3>金色の矢印が付いているのが自分です</h3>
@@ -929,11 +948,12 @@ $('#help').onclick=()=>{
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。</p>
+ <p>盤面上部に敵の詠唱と完了までの秒数を表示します。詠唱完了と着弾はずれることがあります。短縮した区間の秒数は練習用の目安です。途中から練習すると、その時点の詠唱の続きが表示されます。</p>
  <p>盤面左下に自分のデバフと残り秒数が表示されます。「練習設定」の「盤面デバフ」で全員表示や非表示に切り替えられます。金枠は自分です。カメラを回しても表示位置は変わりません。</p>
  <p>パーティ欄の金色の行が自分です。HPとMPは表示例で、デバフとその残り秒数は練習と連動します。</p>
  <h3>操作</h3>
  <p>盤面下の操作ガイドとスキルの上に、キーボードを金色、ゲームパッドを緑色で表示します。左の□はXboxのX、右の○はB、上の△はY、下の×はAです。L2はXboxのLTです。</p>
- <p>盤面右下のアイコンは左からスプリント、アームズレングス（ヒーラー・魔法DPSは堅実魔）、LB3です。中央の数字は再使用までの秒数、右下は効果の残り秒数です。アムレンはリターン残り2秒から、LBは発動のタイミングで枠が光ります。</p>
+ <p>盤面の下にあるアイコンは左からアームズレングス（ヒーラー・魔法DPSは堅実魔）、LB3、スプリントです。中央の数字は再使用までの秒数、右下は効果の残り秒数です。アムレンはリターン残り2秒から、LBは発動のタイミングで枠が光ります。</p>
  <p>スプリントは10秒間有効でリキャスト60秒、アムレン・堅実魔は6秒間有効でリキャスト120秒です。待機中に使うと練習を開始します。再生速度と一時停止に連動し、場面の選び直しや再挑戦でリセットします。LBと同じキーを使う場合は、LBの場面でLBを優先します。</p>
  <p>「キー設定」でキーボードとゲームパッドの割り当てを変更できます。キーボードのサブ欄にはもう1つキーを登録できます。</p>
  <p><strong>移動</strong>　${directions.map(id=>bindings.keyboard[id].map(keyName).join(' / ')).join('、')}・左右同時押し・タップ<br><strong>開始／停止</strong>　${key('go')}　　<strong>最初から</strong>　${key('restart')}<br><strong>アムレン／堅実魔</strong>　${key('guard')}（リターン残り2秒が目安）</p>

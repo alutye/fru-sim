@@ -1,4 +1,4 @@
-import {allowedPadButton,actions,defaults,groups,keyCode,keyName,padNames,propose,saveBindings} from './bindings.js?v=38';
+import {allowedPadButton,actions,defaults,groups,keyCode,keyName,padNames,propose,saveBindings} from './bindings.js?v=39';
 
 export function editBindings(dialog,modal,current,apply){
  const draft=structuredClone(current);
@@ -23,7 +23,7 @@ export function editBindings(dialog,modal,current,apply){
  const label=code=>keyboard()?keyName(code):padNames[code];
  function info(text,kind=''){
    notice.dataset.kind=kind;
-   $('#bindingNotice span').textContent=text||(keyboard()?'キー欄を選んで、割り当てたいキーを押してください。':'左スティックで移動、右スティックで視点操作。L2の組み合わせは、L2を押しながらボタンを押します。');
+   $('#bindingNotice span').textContent=text||(keyboard()?'キー欄を選んで、割り当てたいキーを押してください。':'左スティックで移動、右スティックの左右で回転。L2（LT）を押しながら、X（左）・Y（上）・B（右）などを押します。');
    swap.hidden=!proposal;
    remove.hidden=!(capture&&capture.slot===1&&draft.keyboard[capture.id][1]&&!proposal);
    cancel.hidden=!capture&&!proposal;
