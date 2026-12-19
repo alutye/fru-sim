@@ -441,7 +441,7 @@ Y字設置から再挑戦|Retry from Y formation
 条件を変更|Edit pattern
 {} またはボタンでLB3を発動|Press {1} or click LB3.
 {}が未発動|{1} missed
-{} がゲージの点灯中に右下のLB3ボタンか設定したキーで発動します|{1} must press LB3 when the gauge lights up.
+{} がゲージの点灯中にホットバー中央のLB3ボタンか設定したキーで発動します|{1} must press LB3 when the gauge lights up.
 リターン設置　青い円が戻り先です|Return recorded at the blue circle.
 {}未使用|{1} not used
 {}の効果が1発目までに切れます|{1} expires before the first hit.
@@ -576,7 +576,7 @@ D（西）|D (W)
 宵闇の舞踏技|Somber Dance
 時間結晶・初期配置|Crystallize Time
 エアロガ・ブリザガ|Aero & Blizzard
-ホーリー・砂時計|Holy & hourglasses
+ホーリー・砂時計|Unholy Darkness & hourglasses
 竜頭処理|Dragon heads
 竜頭|Dragon heads
 東西の大波|E/W Tidal Light
@@ -610,7 +610,9 @@ Y字リターン設置|Record the Y
 南で左から D1・D2・D3・D4 の順に整列|South row, left to right — D1, D2, D3, D4.
 {}型|{1} tethers.
 {} と入れ替わり、{}の塔の{}に入る|Swap with {1}. Take the {3} side of the {2} tower.
-入れ替えなし|No swap.
+D1・D2に線|D1 and D2 are tethered.
+D3・D4に線|D3 and D4 are tethered.
+タンクとDPSの交代なし|No tank/DPS swap.
 {}の塔の{}に入る|Take the {2} side of the {1} tower.
 頭割りの調整なし|No stack swap.
 水が偏るので {} と交代|Swap with {1} to balance Water.
@@ -634,10 +636,10 @@ Cの左右に広がる|Spread to either side of C.
 北{}の外周で待機|Wait at the N{1} edge.
 南の紫線へ|Go to the southern purple tether.
 南{}の赤風と一緒に黄線の範囲外で待機|Wait with S{1} Red Wind outside the yellow blasts.
-北にエラプがいる|Eruption is north on your side.
-東西の竜頭に当たるまで待機|Wait for the E/W dragon head.
-北にエラプがいない|No Eruption north on your side.
-氷の処理後、すぐ北へ出る|Run north as soon as Ice resolves.
+自分側の北にエラプあり|Eruption is north on your side.
+竜頭に当たったらホーリーへ|Take the head, then join the Unholy Darkness stack.
+自分側の北にエラプなし|No Eruption north on your side.
+竜頭に当たったらすぐ北へ|Run north as soon as you take the head.
 黄線の範囲が消えたら{}時の外周へ|When yellow clears, move to the edge at {1} o’clock.
 ラグビーボール模様の先端で青3人が飛ぶまで止まる|Hold at the tip of the oval until all three blues are launched.
 ラグビーボール模様の先端で一人で受ける|Take it solo at the tip of the oval.
@@ -649,7 +651,7 @@ Cの左右に広がる|Spread to either side of C.
 無色の砂時計が消えるのを待つ|Wait for the unlinked hourglasses to clear.
 爆走|Run!
 竜頭に当たったら北の欠片の手前まで走り抜ける|After touching the head, run north and stop just short of the fragment.
-北{}でホーリー頭割り|Stack for Holy in the N{1}.
+北{}でホーリー頭割り|Stack for Unholy Darkness in the N{1}.
 欠片に当たらないよう少し南へ|Stay a little south to avoid the fragment.
 無色の着弾後、南{}の{}の外側で小さい竜頭の鼻先に当たる|After the unlinked blasts, touch the small head's nose outside {2} (S{1}).
 北の欠片側へ寄り、紫の砂時計から離れる|Move toward the north fragment, away from purple hourglasses.
@@ -669,7 +671,7 @@ Cの左右に広がる|Spread to either side of C.
 {}を正面にして散開|Face {1} and spread.
 盤面の{}で他の人と距離を取る|Keep clear of others at {1}.
 その場で残り2秒から「{}」を使う|Hold position. Use {1} with 2s left.
-{}キーでも発動|Shortcut — {1}.
+操作は {}|Shortcut — {1}.
 {}からの1発目だけを無効化|Block only the first push from {1}.
 2発目は{}から{}へ吹き飛ぶ|Push 2 sends you from {1} to {2}.
 {} が塔と扇の両方の対象です|{1} is taking both tower and cone.
@@ -694,7 +696,7 @@ Cの左右に広がる|Spread to either side of C.
 担当するウォタガの頭割りへ|Join your Water stack.
 東西の担当が逆です|Wrong E/W assignment.
 初期配置の南北を確認|Check your N/S starting side.
-ホーリーの頭割りへ|Join the Holy stack.
+ホーリーの頭割りへ|Join the Unholy Darkness stack.
 北側へ移動|Move north.
 東か西の外周に誘導|Bait at the east or west edge.
 誘導タンク以外は中央で待機|Everyone except the bait tank waits at center.
@@ -812,12 +814,29 @@ Cの左右に広がる|Spread to either side of C.
 詠唱中にSTと交代|Swap with ST during the cast.
 {}時外周で最遠の線を取り、単独受け|Take the far tether alone at the edge at {1} o’clock.
 ボス直下の{}時寄りで最近の線を取る|Take the near tether under the boss toward {1} o’clock.
-塔から北へ|Exit the tower north.
+塔から12時方向へ|Leave the tower toward 12 o’clock.
 タンクの円と次の塔を避けます|Avoid the tank AoE and next tower.
 塔内の{}寄りで2人受け|Soak as a pair on the {1} side inside the tower.
-反対側の塔まで横切り、{}塔目を2人で受けます|Cross to the other side and soak tower {1} with your partner.
-待機側の塔から動かず、{}塔目を2人で受けます|Stay on your side and soak tower {1} as a pair.
-{}側の塔の南寄りで待機|Wait just south of the {1} tower.
+反対側の塔へ渡り、北寄りへ|Cross to the opposite tower and move toward its north edge.
+同じ塔の中で北寄りへ移動|Move north inside the same tower.
+{}塔目を2人で受けます|Soak tower {1} with your partner.
+{}側の塔の位置で南寄りに待機|Wait on the south side of the {1} tower location.
+最初の塔が出たら、その方向を6時と見ます|Use the first tower as 6 o’clock when it appears.
+最初の塔の反対、12時へ|Go to 12 o’clock opposite the first tower.
+最初の塔へ|Enter the first tower.
+翼の発光を確認します|Watch for the glowing wing.
+最初の塔を6時にして、光る翼を確認します|Use the first tower as 6 o’clock and watch for the glowing wing.
+光と闇の片翼・①|Wings Dark and Light I
+片翼の線・光|Light tether
+片翼の線・闇|Dark tether
+線の円範囲が消えたら第1塔の対角へ移動|Move opposite tower 1 once the tether circle clears.
+線の着弾|Tether hit
+扇処理済み|Cone resolved
+塔処理済み|Tower soaked
+線の円範囲を避けます|Avoid the tether AoE.
+線の円範囲を単独で受けてから移動|Take the tether AoE alone before moving.
+最後の塔が消えるまで中で待機|Stay in the last tower until it disappears.
+12時|12 o’clock
 {}・先頭|{1} · Front
 {}・交代済|{1} · Swapped
 {}・後列|{1} · Back
@@ -834,7 +853,7 @@ Cの左右に広がる|Spread to either side of C.
 光耐性↓|Light vuln
 闇耐性↓|Dark vuln
 {}LB3をゲージの点灯中に発動|Use {1} LB3 when the gauge lights up.
-{}キーか画面下のボタン|Press {1} or use the button below.
+{} または画面下のボタン|Press {1} or use the button below.
 {}LB3を確認|Watch for {1} LB3.
 集まって次の攻撃に備えます|Group up for the next attack.
 {}LB3|{1} LB3

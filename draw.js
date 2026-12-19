@@ -1,11 +1,11 @@
-import {localized} from './english.js?v=46';
+import {localized} from './english.js?v=47';
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=43';
-import {fixedWindow,guideYaw} from './p5.js?v=43';
-import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=44';
-import {marking,orbVisible,wingIndex} from './practice.js?v=43';
+import {fixedWindow,guideYaw,towerAim} from './p5.js?v=47';
+import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=47';
+import {marking,orbVisible,wingIndex} from './practice.js?v=47';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=43';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=47';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -672,7 +672,8 @@ export function render(v){
  }
  if(s.p5)finalHazards(v,finalTools());else hazards(v);
  const {marks,damage,flight}=v;
- const aim=s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me];
+ const aim=s.kind==='tower'?towerAim(s,v.steps?.[idx+1],v.beat,v.q*s.sec,me):
+   s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me];
  if(flight&&!v.realMode)flightTrace(flight,poses[me],v.q*s.sec);
  if(damage)damagePin(damage.point);
  const pickup=s.pickup?.[me]&&marks&&!marks.taken.has(me)?s.pickup[me]:null;

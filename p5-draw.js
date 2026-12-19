@@ -1,4 +1,4 @@
-import {bladeWidth,guideYaw,fixedWindow,bladeClock,akhStart,akhHit,bandsAt,stackRadius,cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=43';
+import {paradise,towerVisible,wingPending,bladeWidth,guideYaw,fixedWindow,bladeClock,akhStart,akhHit,bandsAt,stackRadius,cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=47';
 const pi=Math.PI,o=[0,0],gold='#ffdb86',purple='#c89aff';
 export function finalFloor({g,rad,gradient,circle,line,star,poly}){
  // Original radial design. Field coordinates and waymarks are shared with P4.
@@ -90,7 +90,7 @@ function routeOverlay(s,q,me,{g,poly,line,circle,rad}){
  }
  g.restore();
 }
-export function finalHazards({s,q,me,poses,show,realMode},tools){
+export function finalHazards({s,q,me,poses,show,realMode,beat},tools){
  const {g,circle,poly,text,line,glow,unglow,waterStack,rad}=tools;
  const elapsed=q*s.sec;
  const pulse=.5+.5*Math.sin(q*pi*6);
@@ -180,24 +180,30 @@ export function finalHazards({s,q,me,poses,show,realMode},tools){
    }
  }
  if(s.kind==='tower'){
+   const now=s.start+elapsed,burst=wingPending(s,beat);
    for(const t of s.towers){
-     if(t.index<s.n||(!s.n&&q<t.index*.21))continue;
+     if(!towerVisible(t,now)&&!(t.index===s.n&&!burst&&Math.abs(elapsed-s.impact)<1e-8))continue;
      const active=t.index===s.n,color=active?'#ffcd7d':'#80bfff';
      const [x,y]=t.p;
      circle(t.p,towerSize,color+(active?'37':'18'),color,active?.85:.46);
      circle(t.p,towerSize-2,null,color+'ad',.3);
-     if(active)circle(t.p,towerSize-1,null,'#fff4ca',1.45,-pi/2,-pi/2+2*pi*(1-q));
+     const remaining=Math.max(0,Math.min(1,(t.hit-now)/paradise.towerLead));
+     circle(t.p,towerSize-1,null,active?'#fff4ca':'#cae7ff',active?1.35:.85,-pi/2,-pi/2+2*pi*remaining);
      for(const dx of [-3.1,3.1])poly([[x+dx,y-7],[x+dx+1.9,y-4],[x+dx,y-1],[x+dx-1.9,y-4]],color);
      if(!realMode)text(String(t.index+1),[x,y+5],7.5,color);
    }
-   if(s.tank!=null){
-     const {start,end}=cleave(s,poses),target=tether(s,poses),c=s.light?gold:purple;
+   if(s.tank!=null&&now>=paradise.wingStart-1e-8){
+     const target=burst?s.line:tether(s,poses),c=s.light?gold:purple;
      const [x,y]=poses[target];
-     g.beginPath();g.moveTo(0,0);g.arc(0,0,101,start,end);g.closePath();
-     g.fillStyle=c+(q>.85?'5d':'29');g.fill();g.strokeStyle=c+'b9';g.lineWidth=.6;g.stroke();
-     line(o,poses[s.tank],'#ff9277',.78);
+     if(!burst){
+       const {start,end}=cleave(s,poses);
+       g.beginPath();g.moveTo(0,0);g.arc(0,0,101,start,end);g.closePath();
+       g.fillStyle=c+(s.impact-elapsed<.8?'5d':'29');g.fill();g.strokeStyle=c+'b9';g.lineWidth=.6;g.stroke();
+       line(o,poses[s.tank],'#ff9277',.78);
+     }
      line(o,[x,y],'#150d28',1.9);line(o,[x,y],c,1.15);
-     circle([x,y],burstSize,c+'2f',c,.7);
+     circle([x,y],burstSize,c+(burst?'68':'2f'),c,burst?1.1:.7);
+     if(burst)circle([x,y],burstSize*Math.max(0,(s.sec-elapsed)/paradise.burstDelay),null,'#fff3da',.7);
      text(s.light?'光':'闇',[0,-14],6.2,c);
      if(show){
        const v=rad(80,s.rot+pi/2);

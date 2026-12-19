@@ -1,4 +1,4 @@
-import {bladeClock,bladeCast,akhStart,akhEnd} from './p5.js?v=43';
+import {paradise,bladeClock,bladeCast,akhStart,akhEnd} from './p5.js?v=47';
 
 // The drill omits downtime. Use its clock, not wall time or a second timer.
 // Cast order and delays before impacts are based on the P4/P5 timeline at
@@ -25,9 +25,8 @@ export function enemyCasts(s,elapsed,lead=0,next){
    if(s.lines){
      add(akh,akhStart,akhEnd);
    }else if(s.kind==='tower'&&s.n===0){
-     // The tower drill combines the opening cast and the wing telegraph.
-     add('パラダイス・リゲインド',0,2);
-     add('光と闇の片翼',2,s.sec);
+     add('パラダイス・リゲインド',0,paradise.castEnd);
+     add('光と闇の片翼',paradise.wingStart,paradise.wingEnd);
    }else if(s.kind==='strike'){
      add(strike,s.n?-1.2:0,s.sec-1);
    }else if(s.kind==='dodge'&&next?.kind==='strike'){

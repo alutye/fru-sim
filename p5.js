@@ -158,7 +158,49 @@ export function faceParty(list,round,heading){
    s.pos=layoutParty(s.aim,true);
  }
 }
-export const towerSize=16,lineWidth=13,burstSize=17;
+// Seconds from cast start. Tower hits follow OverlayPlugin/cactbot's
+// futures_rewritten.txt (both loops). Spawn lead, wing cast, tower and
+// AoE sizes use awgil/ffxiv_bossmod P5ParadiseRegained and FRUEnums.
+// The 0.7s between cleave and circle is an estimate, not a server tick.
+export const paradise=Object.freeze({
+ castEnd:4,wingStart:7.1,wingEnd:14,towerLead:9.5,
+ impacts:Object.freeze([14.4,17.9,21.4]),burstDelay:.7
+});
+export const towerSize=15,towerDistance=35,lineWidth=13,burstSize=20;
+export const wingPending=(s,beat)=>s.kind==='tower'&&s.tank!=null&&beat===1;
+export const towerDeadline=(s,beat)=>beat===0?s.impact:s.sec;
+export function towerCue(s,elapsed){
+ if(s.kind!=='tower'||s.n)return 2;
+ if(elapsed<paradise.impacts[0]-paradise.towerLead-1e-8)return 0;
+ if(elapsed<paradise.wingStart-1e-8)return 1;
+ // Reveal DPS tower numbers only after the second tower shows its side.
+ return elapsed<s.towers[1].spawn-1e-8?2:3;
+}
+export function towerVisible(t,time){return time>=t.spawn-1e-8&&time<t.hit-1e-8}
+// Lock the line recipient at the wing snapshot. The later circle is checked
+// against live positions and cannot change the tower or the cleave.
+export function wingCheck(s,beat){
+ return wingPending(s,beat)?{...s,kind:'burst'}:s;
+}
+export function towerDestination(s,next,beat,i){
+ return wingPending(s,beat)&&!s.n&&i>=4?next:s;
+}
+// Do not reveal the opening wing through a guide point or a moving NPC.
+export function towerAim(s,next,beat,t,i){
+ const cue=towerCue(s,t);
+ if(!cue||wingPending(s,beat)&&s.tank===i)return null;
+ if(cue===1)return s.pre[i];
+ return towerDestination(s,next,beat,i)?.aim[i];
+}
+export function towerActor(s,next,beat,t,i,from,approach){
+ const goal=towerDestination(s,next,beat,i);
+ if(goal!==s)return approach(s.pos[i],goal.pos[i],Math.max(0,t-s.impact)*bladeSpeed);
+ if(s.n)return approach(from,s.pos[i],t*bladeSpeed);
+ const pre=s.pre[i];
+ const budget=Math.max(0,Math.min(t,paradise.wingStart)-s.active.spawn)*bladeSpeed;
+ const atWing=pre?approach(from,pre,budget):from;
+ return approach(atWing,s.pos[i],Math.max(0,t-paradise.wingStart)*bladeSpeed);
+}
 export const lineSide=(i,n)=>rank[i]<n?-side(i):side(i);
 export const inLane=([x,y],k)=>y+k*x>0&&Math.abs(y-k*x)*Math.SQRT1_2<=lineWidth;
 // Count the boundary as exposed even on rotated axes (round-off at 45°).
@@ -192,6 +234,8 @@ function formation(s,p,i,party){
    const target=tether(s,party);
    if(target!==s.line)return names[target]+' に線が付いています。'+names[s.line]+' が最'+(s.light?'遠':'近')+'へ';
    if(i===s.tank&&party.some((pt,j)=>j!==i&&inCleave(pt,s,party)))return '片翼が仲間に重なります';
+ }
+ if(s.kind==='burst'){
    if(i===s.line&&party.some((pt,j)=>j!==i&&distance(pt,p)<=burstSize))return '線の円範囲が仲間に重なります';
  }
  if(s.kind==='strike'){
@@ -210,9 +254,8 @@ export function finalHits(s,p,i,party){
  if(s.kind==='dodge'&&(inLane(p,-1)||inLane(p,1)))hits.push('星霊の剣・残留範囲');
  if(s.kind==='tower'&&s.tank!=null){
    if(i!==s.tank&&inCleave(p,s,party))hits.push('片翼の扇');
-   const j=tether(s,party);
-   if(j!==i&&distance(p,party[j])<=burstSize)hits.push('片翼の線');
  }
+ if(s.kind==='burst'&&i!==s.line&&distance(p,party[s.line])<=burstSize)hits.push('片翼の線');
  return hits;
 }
 export function finalError(s,p,i,group){
@@ -237,14 +280,23 @@ export function buildFinal(patterns,method){
    const rot=2*PI*tower/3,relative=p=>turn(p,rot);
    const near=wing,far=-wing;
    const towers=[0,second,-second].map((k,index)=>({
-     p:relative([k*28*Math.sqrt(3),k?-28:56]),index,
+     p:relative([k*towerDistance*Math.sqrt(3)/2,k?-towerDistance/2:towerDistance]),index,
+     spawn:paradise.impacts[index]-paradise.towerLead,hit:paradise.impacts[index],
      ids:k===0?[2,3]:k===near?[6,7]:[4,5]
    }));
-   const dpsWait=group(i=>relative([near*(i<6?39:52),i%2?-24:-13]));
-   const later=group(i=>relative([i===0?0:i===1?35*near:i<4?side(i)*12:(i<6?far:near)*(i%2?51:40),
-     i===0?(wing===1?-8:-84):i===1?17:i<4?-54:-34]));
-   const opening=group(i=>i===0?relative([3*near,-39]):i===1?relative(wing===1?[74,46]:[-7,6]):
-     i<4?relative([i===2?4*near:10*near,i===2?62:51]):dpsWait[i]);
+   // Tower one is relative south. Both DPS pairs start on the safe
+   // flank. Ranged shift north inside that tower while melee cross.
+   const pre=[relative([0,-39]),null,relative([-5,37]),relative([5,37]),null,null,null,null];
+   const opening=group(i=>relative([
+     [3*near,-39],wing===1?[74,46]:[-8,4],
+     [8*near,45],[12*near,40],[34*near,-14],[32*near,-16],
+     [40*near,-10],[41*near,-16]
+   ][i]));
+   const later=group(i=>relative([
+     [0,wing===1?-8:-84],[20*Math.sqrt(3)*near,20],
+     [7*near,-34],[15*near,-36],[26*far,-26],[35*far,-25],
+     [26*near,-26],[35*near,-25]
+   ][i]));
    for(let n=0;n<3;n++){
      const active=towers[n],light=n===0?wing===1:wing===-1,tank=n<2?n:null,line=n<2?1-n:null;
      const pos=n===0?opening:later;
@@ -258,14 +310,18 @@ export function buildFinal(patterns,method){
      };
      const guide=i=>{
        if(n===2)return active.ids.includes(i)?'最後のペアは塔が消えるまで中で待機。':'最後の塔を空け、次の整列に備えます。';
-       const basis=n===0?'第1塔（'+clock[tower]+'）を6時に。':'';
+       const basis='第1塔（'+clock[tower]+'）を6時に。';
        if(i===tank)return basis+(n?'交代後、'+(near>0?'4':'8')+'時で扇を誘導。':'12時で扇を誘導。詠唱中にSTと交代。');
        if(i===line)return basis+(light?(n?'12時外周':'4時外周')+'で最遠の線を取り、単独受け。':'ボス直下の'+(n?'12':'8')+'時寄りで最近の線を取る。');
-       if(i<4)return n?'塔から北へ。タンクの円と次の塔を避けます。':basis+'塔内の'+sideText+'寄りで2人受け。';
-       return n?(i<6?'反対側の塔まで横切り、':'待機側の塔から動かず、')+assignment(i)+'を2人で受けます。':basis+sideText+'側の塔の南寄りで待機。';
+       if(i<4)return basis+(n?'塔から12時方向へ。タンクの円と次の塔を避けます。':'塔内の'+sideText+'寄りで2人受け。');
+       if(!n)return basis+sideText+'側の塔の位置で南寄りに待機。';
+       return basis+(i<6?'反対側の塔へ渡り、北寄りへ。':'同じ塔の中で北寄りへ移動。')+assignment(i)+'を2人で受けます。';
      };
-     add(n===0?'パラダイスリゲインド':n===1?'光と闇の片翼・②':'ペア塔 ③',n===0?7:n===1?3.8:2.8,pos,guide,assignment,
-       {kind:'tower',n,towers,active,rot,light,tank,line,wing});
+     const start=n?towers[n-1].hit+paradise.burstDelay:0;
+     const impact=active.hit-start;
+     const sec=impact+(line==null?0:paradise.burstDelay);
+     add(n===0?'パラダイスリゲインド':n===1?'光と闇の片翼・②':'ペア塔 ③',sec,pos,guide,assignment,
+       {kind:'tower',n,towers,active,rot,light,tank,line,wing,start,impact,pre});
    }
    for(let n=0;n<4;n++){
      const place=group(i=>{
@@ -284,7 +340,7 @@ export function buildFinal(patterns,method){
  }
  function addLB(label,sec,ids,job,min,max){
    const pos=group(i=>[side(i)*(10+12*(rank[i]%2)),24+14*Math.floor(rank[i]/2)]);
-   add(label,sec,pos,(i,key='F')=>ids.includes(i)?job+'LB3をゲージの点灯中に発動。'+key+'キーか画面下のボタン。':job+'LB3を確認。集まって次の攻撃に備えます。',
+   add(label,sec,pos,(i,key='F')=>ids.includes(i)?job+'LB3をゲージの点灯中に発動。'+key+' または画面下のボタン。':job+'LB3を確認。集まって次の攻撃に備えます。',
      i=>ids.includes(i)?job+'LB3':'集合',{kind:'lb',lb:{ids,job,min,max}});
  }
  addLB('パラダイスロスト',9,[4,5],'近接',.44,.82);

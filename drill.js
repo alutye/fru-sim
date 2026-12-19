@@ -1,4 +1,5 @@
-import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=43';
+import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=47';
+import {guardName,defaultJobs} from './jobs.js?v=35';
 import {bindTimers} from './effects.js?v=14';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
@@ -259,15 +260,17 @@ export function build(mode,caseData,method){
  if(mode!=='crystal'){
   const tower=i=>[flank(i)*7,tier(i)*53];
   const fan=i=>[flank(i)*17,tier(i)*12];
+  const sameSide=l.lines[2]>=6||l.lines[3]<=5;
   const lead=i=>{
-   const prefix=shapes[l.shape]+'型。';
+   const sides=sameSide&&(i===5||i===6)?(l.lines[2]===4?'D1・D2に線。':'D3・D4に線。'):'';
+   const prefix=sides+shapes[l.shape]+'型。';
    if(line(i)){
      const swapped=l.lines.indexOf(i)!==slot(i);
      const partner=l.towers[l.lines.indexOf(i)];
-     return prefix+(swapped?roles[partner]+' と入れ替わり、':'入れ替えなし。')+ns(tier(i))+'の塔の'+(flank(i)<0?'左':'右')+'に入る。';
+     return prefix+(swapped?roles[partner]+' と入れ替わり、':'タンクとDPSの交代なし。')+ns(tier(i))+'の塔の'+(flank(i)<0?'左':'右')+'に入る。';
    }
    const other=l.fans[l.before.indexOf(i)];
-   return (other===i?'頭割りの調整なし。':'水が偏るので '+roles[other]+' と交代。')+'中央の'+compass(fan(i))+'側で扇を誘導。';
+   return sides+(other===i?'頭割りの調整なし。':'水が偏るので '+roles[other]+' と交代。')+'中央の'+compass(fan(i))+'側で扇を誘導。';
   };
   add('chain','塔踏み・扇誘導',9,all(i=>line(i)?tower(i):fan(i)),lead,9.5,{initial:lineStart,fans:l.fans});
   // Stagger the four rows to the south and widen the flanks. All placements
@@ -314,7 +317,7 @@ export function build(mode,caseData,method){
    // https://naurffxiv.com/ultimate/fru/guide/p4 (Crystallize Time Timeline)
    // Water 12, Aero 14, Holy 17. The dragons finish before the first stripe.
    add('clocks','時間結晶・初期配置',12,set0,firstHint,i=>ice(i)?8:12,{aim:all(i=>k(i)>4?waterStack:set0[i])});
-   add('aero','エアロガ・ブリザガ',2,set1,i=>ice(i)?(waiting(i)?'北にエラプがいる。東西の竜頭に当たるまで待機。':'北にエラプがいない。氷の処理後、すぐ北へ出る。'):
+   add('aero','エアロガ・ブリザガ',2,set1,i=>ice(i)?(waiting(i)?'自分側の北にエラプあり。竜頭に当たったらホーリーへ。':'自分側の北にエラプなし。竜頭に当たったらすぐ北へ。'):
     wind(i)?'黄線の範囲が消えたら'+(side(i)<0?'7':'5')+'時の外周へ。ラグビーボール模様の先端で'+(i===caster?'青3人が飛ぶまで止まる。':'一人で受ける。'):
     k(i)===4?'外周にエラプを捨てる。欠片から離れ、飛んでくる3人を待つ。':'黄線の範囲が消えたら'+(u===1?'7':'5')+'時の赤風の少し内側へ。赤風と北'+ew(u)+'のエラプを結ぶ直線上に重なる。',
     i=>wind(i)||riders.includes(i)?5:ice(i)?7:10,
@@ -368,7 +371,7 @@ export function build(mode,caseData,method){
      '南北の大波4列目と同時に位置を記録。',13,{aim:all(ysite),wave:wavePair(1,n,3)});
    const spread2=all(i=>tank(i)?ysite(i):[[0,0],[0,0],[-61,3],[61,3],[-38,38],[38,38],[-25,-22],[25,-22]][i].map(v=>v*(-n)));
    add('take2','テイカー散開',4,spread2,i=>tank(i)?'設置位置で待機。欠片と味方から離れて受ける。':ns(n)+'を正面にして散開。盤面の'+compass(spread2[i])+'で他の人と距離を取る。',spreadTolerance,{taker:c.taker});
-   add('return','リターン・ノックバック',3,spread2,(i,key='F')=>'その場で残り2秒から「'+(i===2||i===3||i===7?'堅実魔':'アームズレングス')+'」を使う。'+key+'キーでも発動。',16,
+   add('return','リターン・ノックバック',3,spread2,(i,key='F',guard=guardName(defaultJobs[i]))=>'その場で残り2秒から「'+guard+'」を使う。操作は '+key+'。',16,
     {yform,skill:true});
    const landings=yform.map(p=>wingTarget(p,1,n));
    add('wings','ホーリーウィング',wingTiming.end,landings,()=>ew(x)+'からの1発目だけを無効化。2発目は'+ns(n)+'から'+ns(-n)+'へ吹き飛ぶ。',18,{back:yform});
