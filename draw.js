@@ -1,9 +1,9 @@
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=31';
-import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=30';
-import {marking,orbVisible,wingIndex} from './practice.js?v=41';
+import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=42';
+import {marking,orbVisible,wingIndex} from './practice.js?v=42';
 import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=41';
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=42';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -614,8 +614,8 @@ function flightTrace(path,point,t){
 }
 const signals=document.getElementById('exaDir');
 let lastSignal='';
-function updateSignals({s,q,camera,preparing}){
- const active=preparing?[]:incoming(s,q);
+function updateSignals({s,q,camera,preparing,show}){
+ const active=preparing||!show?[]:incoming(s,q);
  if(!active.length){
    if(lastSignal){signals.hidden=true;lastSignal=''}
    return;

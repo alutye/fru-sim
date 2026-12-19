@@ -1,4 +1,4 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=41';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius} from './drill.js?v=42';
 
 // Use the same four assignments for the badges, movement and white circles.
 // A retry resets pickups but preserves the original draw.
@@ -19,7 +19,7 @@ export function createMarkers(c,me){
 export const marking=id=>['clocks','aero','holy','head','wave1','cross1','wave2','place','take2','return'].includes(id);
 export const orbVisible=(id,n)=>['holy','head'].includes(id)?n===0||n===3:['wave1','cross1','wave2','place','take2','return'].includes(id);
 
-export function resolve(s,p,i,guard,beat,marks,damage,group){
+export function resolve(s,p,i,guard,beat,marks,damage,group,stackParty){
  // The stored point is independent of when the blue player cleanses.
  if(s.skill&&marks.slots.includes(i)&&!marks.taken.has(i)){
    const wrong=orbs.some(center=>dist(center,p)<=orbRadius+1e-6);
@@ -27,14 +27,18 @@ export function resolve(s,p,i,guard,beat,marks,damage,group){
  }
  // Without immunity the player still rewinds, then takes both pushes.
  if(s.skill&&!guard)return {};
+ // The left/right stack is sampled just before the ninth exaline. Only
+ // the stack uses those positions. The strips use the next live positions.
+ const stack=s.kind==='stack'&&stackParty;
  if(s.p5&&(s.kind==='tower'||s.kind==='stack')){
-   const wrong=assess(s,p,i,guard,beat,[],group);
+   const wrong=assess(s,stack?stack[i]:p,i,guard,beat,[],stack||group);
    if(wrong)return {error:wrong};
  }
  const hits=areaHits(s,p,i,beat,group);
  if(hits.length>1)return {error:hits.length+'枚同時に被弾',cause:hits.join(' ＋ ')};
  if(hits.length&&damage)return {error:'ダメ低中に再被弾',cause:hits[0]};
  if(hits.length)return {hit:{source:hits[0],point:[...p],step:s.label,role:i}};
+ if(stack)return {};
  return {error:assess(s,p,i,guard,beat,hits,group)};
 }
 

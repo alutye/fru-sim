@@ -1,4 +1,4 @@
-import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=36';
+import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=42';
 import {bindTimers} from './effects.js?v=14';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];

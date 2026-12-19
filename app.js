@@ -1,17 +1,17 @@
-import {enemyCasts} from './enemy-casts.js?v=39';
+import {enemyCasts} from './enemy-casts.js?v=42';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=39';
 import {editBindings} from './key-settings.js?v=39';
 import {padReader} from './gamepad.js?v=39';
 import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=36';
-import {lbOpen,bladeSpeed,bladeClock,faceParty} from './p5.js?v=36';
+import {lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty} from './p5.js?v=42';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=24';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=41';
+import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks,arenaRadius} from './drill.js?v=42';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=41';
+import {resize,render,setJobIcons} from './draw.js?v=42';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=41';
+import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=42';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=30';
 const $=s=>document.querySelector(s);
 const icons={
@@ -121,7 +121,7 @@ let marks,damage=null,failure=null,flight=null;
 let walk=null,lastPoses=null,awaitingParty=false;
 const leadSeconds=2;
 let lead=0,repeatPattern=false;
-let facing=null,casts=freshCasts(),stageBase=0,frameStart=0;
+let facing=null,stackParty=null,casts=freshCasts(),stageBase=0,frameStart=0;
 const skillTime=()=>stageBase+elapsed-lead;
 const usable=()=>!demo&&(state==='run'||state==='ready'&&!visitor());
 function shieldPath(path){
@@ -142,7 +142,10 @@ $('#protect').onclick=()=>useAction('guard');
 function runBudget(dt,actorCasts){
  return distanceBudget(s.lines?bladeSpeed:moveSpeed,dt,actorCasts,frameStart,skillTime());
 }
-function snapshotFacing(){
+function sampleBlade(){
+ if(s.kind==='stack'&&!stackParty){
+   stackParty=s.pos.map((p,i)=>[...(i===me?live:occupant(i)?.p??p)]);
+ }
  if(s.tick!==4||facing!==null)return;
  const mt=me===0?live:occupant(0)?.p||s.pos[0];
  facing=Math.hypot(...mt)>1?Math.atan2(-mt[0],mt[1]):s.nominal;
@@ -193,7 +196,8 @@ function ready(at=0,run=false,keep=false){
  const checkpoint=run&&at===idx&&s?.soloMark?s:steps[at];
  resetMotion();lbUsed=-1;idx=at;s=checkpoint;elapsed=0;beat=0;guard=s.id==='wings';tock=-1;
  flight=null;failure=null;stageBase=0;casts=freshCasts(guard);
- lead=!run&&(at===0||s.id==='chain'||s.id==='clocks')?leadSeconds:0;
+ lead=run?0:s.tick===0?bladeCast:(at===0||s.id==='chain'||s.id==='clocks')?leadSeconds:0;
+ stackParty=null;
  repeatPattern=keep;
  facing=null;
  if(s.lines&&!run)faceParty(steps,s.round,null);
@@ -343,7 +347,7 @@ function clockText(){
    const display=lead.toFixed(1);
    if($('#timer').textContent!==display)$('#timer').textContent=display;
    $('#sec').hidden=false;
-   $('#bar').style.transform='scaleX('+(lead/leadSeconds)+')';
+   $('#bar').style.transform='scaleX('+(lead/(s.tick===0?bladeCast:leadSeconds))+')';
    return;
  }
  const deadline=flight?wingTiming.hits[beat]:hitAt();
@@ -478,7 +482,7 @@ function timeline(){
  if(diff+el.offsetHeight>list.clientHeight)list.scrollTop+=diff+el.offsetHeight-list.clientHeight+9
 }
 function neutral(){
- if(s.p5)return s.lb?s.guide(me,shortcut('lb')):({blade:'2本ずつ発動する帯の外で判定を迎えます。',stack:'ボスの左右で4人ずつ頭割り。',tower:'塔の順番と光った翼を確認。扇と線を分けます。',strike:'左右の直線で頭割り。先頭の順番に注意。',dodge:'残った直線を避けてから次の列へ。'})[s.kind];
+ if(s.p5)return s.lb?s.guide(me,shortcut('lb')):({blade:'2本ずつ発動する帯の外で判定を迎えます。',stack:'残る帯を避け、ボスの左右で4人ずつ頭割り。',tail:'外周の帯に注意して次の攻撃に備えます。',tower:'塔の順番と光った翼を確認。扇と線を分けます。',strike:'左右の直線で頭割り。先頭の順番に注意。',dodge:'残った直線を避けてから次の列へ。'})[s.kind];
  const {l,c}=data,id=current();
  if(id==='chain')return '線とウォタガの位置を確認し、塔と扇に分かれてください。';
  if(id==='water')return '光った半面を避け、南北2組で頭割り。';
@@ -496,6 +500,7 @@ function neutral(){
 const protectName=()=>guardName(jobs[me]);
 function hint(){
  if(lead){
+   if(s.p5&&state!=='ready')return '詠唱完了で白線が出ます。王冠の形と最初に光る2本を確認します。';
    if(s.p5)return (repeatPattern?'同じ配置で開始。':'開始時に配置を抽選。')+'王冠の形と、最初に光る2本を確認します。';
    const what=s.id==='chain'?'線とウォタガ':s.id==='clocks'?'デバフと攻撃番号':'最初の誘導位置';
    if(state==='ready')return (repeatPattern?'同じ配置で開始します。':'開始時に担当を抽選します。')+'2秒後に'+what+'が表示されます。';
@@ -529,7 +534,7 @@ function update(){
  $('#startLabel').textContent=state==='pause'?'再開':state==='run'&&!rate&&!flight&&!lead?'判定':'開始';
  $('.now').dataset.flag=state;
  $('#title').textContent=miss?failure.error:done?(demo?'お手本終了':'練習終了'):flight?s.label+'　'+(beat+1)+' / 2':s.wave?s.label.split('・')[0]+'　'+(s.wave.first+beat)+' / 4':s.label;
- if(lead)$('#title').textContent=s.p5?'P5　最終フェーズ':s.id==='chain'?'光と闇の竜詩':s.id==='clocks'?'時間結晶':'通し練習';
+ if(lead)$('#title').textContent=s.p5?(playing?s.label+'　詠唱中':'P5　最終フェーズ'):s.id==='chain'?'光と闇の竜詩':s.id==='clocks'?'時間結晶':'通し練習';
  const passed=results.filter(v=>v==='good'||v==='hurt').length;
  $('#detail').textContent=done?(demo?'「お手本設定」で「自分で操作」に切り替えると、同じ配置を練習できます。':passed+' / '+steps.length+' 場面をクリア。'+(damage?'ダメ低あり。被弾記録から場所を確認できます。':streak===steps.length?'一度もミスせずに完走しました。':'同じ配置での再挑戦や、再抽選ができます。')):failure?.cause||hint();
  const attack=$('#attack'),slot=marks.slots.indexOf(me);
@@ -598,13 +603,13 @@ function judge(){
  if(s.lb&&lbUsed<0&&lbWho()>=0){
    fail({error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中に右下のLB3ボタンか設定したキーで発動します。'});return;
  }
- snapshotFacing();
+ sampleBlade();
  if(demo&&s.skill)casts.guard=skillTime()-2;
  guard=remaining(casts,'guard',skillTime())>0;
  pickUp(live);
  const group=guests.size?s.pos.map((p,i)=>i===me?live:occupant(i)?.p??p):undefined;
  if(!demo&&!flight&&!awaitingParty){
-   const outcome=resolve(s,live,me,guard,beat,marks,damage,group);
+   const outcome=resolve(s,live,me,guard,beat,marks,damage,group,stackParty);
    if(outcome.error){fail(outcome);return}
    if(outcome.hit)addHit(outcome.hit);
    if(!judgeGuests(group))return;
@@ -636,7 +641,12 @@ function judge(){
    s=akhMorn(s.tank+1,initial[anchor]);
    s.initial=initial;
  }
- if(s.tick===0){facing=null;faceParty(steps,s.round,null)}
+ stackParty=null;
+ if(s.tick===0){
+   // Keep the action clock continuous while the next round casts.
+   lead=bladeCast;stageBase+=lead;
+   facing=null;faceParty(steps,s.round,null);
+ }
  // Carry actual positions across checkpoints, including early manual advances.
  botStart=walk?walk.poses.slice():isWalkStep(s)?lastPoses.slice():prev.pos.slice();
  walk=isWalkStep(s)?walk||beginWalk():null;
@@ -669,7 +679,9 @@ function activateLB(){
  if(visitor())input({type:'lb',idx});else issueLB(me);
 }
 function bounded(p){
- const d=Math.hypot(...p);return d>98?[p[0]*98/d,p[1]*98/d]:p
+ // Grazing sweeps can reach only the outermost part of the arena.
+ const limit=s.lines?arenaRadius-1e-6:98;
+ const d=Math.hypot(...p);return d>limit?[p[0]*limit/d,p[1]*limit/d]:p;
 }
 const readPad=padReader();
 let analog=[0,0],padConnected=false,padStatus='',padDrift=false;
@@ -792,7 +804,7 @@ function advanceSegment(dt){
    else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);}
    else{if(flyFrom){live=flyTo;flyFrom=null}movement(dt)}
    if(state==='run')moveGuests(dt);
-   if(s.tick===4&&bladeClock(s,elapsed/s.sec)>=19)snapshotFacing();
+   if(rate&&elapsed>=bladeSample(s)-1e-8)sampleBlade();
    pickUp(before);
    clockText();
    if(awaitingParty){if(!walk.pending())judge()}
@@ -812,7 +824,8 @@ function frame(now){
  let budget=Math.min(1,Math.max(0,(now-last)/1000))*(rate||1);
  last=now;
  while(state==='run'&&!dialog.open&&budget>1e-9){
-   const deadline=lead||(s.tick===4&&facing===null&&rate&&elapsed<1.9-1e-8?1.9-elapsed:0)||((rate||flight)&&!awaitingParty?hitAt()-elapsed:Infinity);
+   const toSample=bladeSample(s)-elapsed;
+   const deadline=lead||(rate&&Number.isFinite(toSample)&&toSample>1e-8?toSample:0)||((rate||flight)&&!awaitingParty?hitAt()-elapsed:Infinity);
    // Switching from manual while parked on a hit resolves that beat once.
    if(deadline<=0){judge();continue}
    const dt=Math.min(budget,.1,deadline);
@@ -976,12 +989,13 @@ $('#help').onclick=()=>{
  <p>「練習開始」で固定条件を除いて再抽選し、2秒間の準備後に担当が分かります。線やデバフの残り時間は付与された瞬間から進みます。リセット後は新しい配置、Shift＋${key('restart')} では同じ配置で最初から練習できます。再開・ミス後の再挑戦・途中の場面からの開始では配置を維持します。</p>
  <h3>P5　最終フェーズ</h3>
  <p>ぬけまる式の配置を基にした位置取り練習です。タイムライン上部から周回とギミックを選べます。攻撃範囲・判定間隔・LBの受付時間は目安です。アク・モーン詠唱開始時のMT位置で正面を固定します。星霊の剣では正面は南です。</p>
- <p><strong>光塵の剣</strong>　6本の線は基準点から10m。1本から内外に光と闇が幅5mずつ進みます。発光は線が出てから4.1秒、8.1秒、12.1秒。各組はその7秒後に着弾し、以後2秒おきに進みます。各組の2発目が通過した直後（13.1秒・17.1秒・21.1秒）に交点へ。27秒でボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4で頭割りします。</p>
- <p>光塵の剣の移動速度は毎秒6m。スプリント中は移動速度が1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。基準点の距離（中心から7m）・組み合わせ（32通り）・時刻は攻略情報と練習用の推定値です。</p>
+ <p><strong>光塵の剣</strong>　6本の線は基準点から10m。1本から内外に光と闇が幅5mずつ進みます。6秒詠唱の完了を0秒とし、4.1秒・8.1秒・12.1秒に予兆が出ます。各組は7秒後に着弾し、以後2秒おきに5m進みます。ガイドをオフにすると各組の初弾だけ予兆が出ます。水色の目標点と円は残ります。</p>
+ <p><strong>動き出す合図</strong>　各組の2発目が着弾した瞬間（13.1秒・17.1秒・21.1秒）に、光った交点へ入ります。3組目に入ったらもう1発待ち、25.1秒の着弾でボスを見て左にMT・H1・D1・D3、右にST・H2・D2・D4。約27秒で頭割りと帯がほぼ同時に来ます。その後も外周に注意してください。</p>
+ <p>光塵の剣の移動速度は毎秒6m。スプリント中は移動速度が1.3倍になります。判定はジョブアイコンの中心です。1枚被弾はダメ低で継続します。中心から7mの基準点、32通りの組み合わせ、光と闇の配色、判定時刻は攻略資料に基づく練習用の設定です。実戦での通信遅延や耐性低下は再現していません。</p>
  <p><strong>パラダイスリゲインド</strong>　第1塔を6時に見ます。光先は右待機、闇先は左待機。ヒラは1塔目、D1・D2は待機側の逆、D3・D4は待機側の塔へ。扇はMTからSTへ交代。扇担当以外の最遠に光、最近に闇の線が付きます。</p>
  <p><strong>星霊の剣</strong>　左下と右下の直線頭割りはタンク、近接、遠隔、ヒーラーの順で先頭に。残留範囲を避け、先頭で受けた人だけが次から反対の列へ移ります。</p>
  <p><strong>LB3</strong>　パンドラの櫃はタンク、パラダイスロストは近接が担当します。右下のLB3ボタンが光ったら、クリックか ${key('lb')} キーで発動します。2人とも操作中ならMT・D1を優先し、両方NPCなら自動発動します。手動モードでは発動後に${key('go')}で判定します。</p>
- <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a></p>
+ <p>参考　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34801907/blog/5506230/" target="_blank" rel="noopener noreferrer">光塵の剣の配置</a>　<a href="https://claude.ai/artifact/HdPrR1ANspxEQpYkNcp73d" target="_blank" rel="noopener noreferrer">練習場の公開仕様</a>　<a href="https://tuufless.github.io/xivjp/ultimates/fru/05_pandora/" target="_blank" rel="noopener noreferrer">P5の処理順</a>　<a href="https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/" target="_blank" rel="noopener noreferrer">担当マクロ</a>　<a href="https://naurffxiv.com/ultimate/fru/guide/p5" target="_blank" rel="noopener noreferrer">攻撃の仕組み</a>　<a href="https://thaliak.com/ultimates/fru/" target="_blank" rel="noopener noreferrer">発動時刻</a>　<a href="https://github.com/awgil/ffxiv_bossmod/blob/1391bc42/BossMod/Modules/Dawntrail/Ultimate/FRU/FRUStates.cs#L2797" target="_blank" rel="noopener noreferrer">詠唱と着弾間隔</a></p>
  <h3>ルームでの練習</h3>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
  <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
@@ -1105,7 +1119,7 @@ function nextActors(prev,group){
 }
 function judgeGuests(group){
  for(const a of guests.values()){
-   const outcome=resolve(s,a.p,a.role,a.guard,beat,marks,a.damage,group);
+   const outcome=resolve(s,a.p,a.role,a.guard,beat,marks,a.damage,group,stackParty);
    if(outcome.error){
      fail({...outcome,error:roles[a.role]+'　'+outcome.error,cause:outcome.cause||'パーティの位置を確認して、同じ配置でもう一度。'});
      return false;
@@ -1354,7 +1368,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5':'')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=42':'')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

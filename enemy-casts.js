@@ -1,4 +1,4 @@
-import {bladeClock,bladeTimes,warningSeconds} from './p5.js?v=36';
+import {bladeClock,bladeCast,akhStart,akhEnd} from './p5.js?v=42';
 
 // The drill omits downtime. Use its clock, not wall time or a second timer.
 // Cast order and delays before impacts are based on the P4/P5 timeline at
@@ -7,7 +7,6 @@ import {bladeClock,bladeTimes,warningSeconds} from './p5.js?v=36';
 const song='光と闇の竜詩',crystal='時間結晶',taker='スピリットテイカー';
 const akh='アク・モーン',afah='モーン・アファー',wing='ホーリーウィング',dance='宵闇の舞踏技';
 const strike='星霊の剣',blade='光塵の剣';
-const bladeEnd=bladeTimes[0]-warningSeconds;
 export function enemyCasts(s,elapsed,lead=0,next){
  const result=[];
  const t=lead?-lead:s.lines?bladeClock(s,elapsed/s.sec):elapsed;
@@ -19,13 +18,12 @@ export function enemyCasts(s,elapsed,lead=0,next){
    // A direct start shows only the tail of a pre-debuff cast.
    if(s.id==='chain')add(song,-4,0);
    if(s.id==='clocks')add(crystal,-10,0);
-   if(s.lines&&s.tick===0)add(blade,bladeEnd-6,bladeEnd);
+   if(s.tick===0)add(blade,-bladeCast,0);
    return result;
  }
  if(s.p5){
    if(s.lines){
-     add(blade,bladeEnd-6,bladeEnd);
-     add(akh,19,bladeTimes.at(-1));
+     add(akh,akhStart,akhEnd);
    }else if(s.kind==='tower'&&s.n===0){
      // The tower drill combines the opening cast and the wing telegraph.
      add('パラダイス・リゲインド',0,2);

@@ -1,4 +1,4 @@
-import {bladeClock,bandsAt,stackRadius,cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=30';
+import {bladeClock,akhStart,akhHit,bandsAt,stackRadius,cleave,tether,warningSeconds,towerSize,lineWidth,burstSize} from './p5.js?v=42';
 const pi=Math.PI,o=[0,0],gold='#ffdb86',purple='#c89aff';
 export function finalFloor({g,rad,gradient,circle,line,star,poly}){
  // Original radial design. Field coordinates and waymarks are shared with P4.
@@ -45,10 +45,16 @@ export function incoming(s,q){
  if(!s.strips||s.tick>5)return [];
  return s.strips.filter(b=>b.inward&&b.pair===Math.floor(s.tick/2)&&(b.age>0||omenActive(s,b,q)||q===1));
 }
+// Only the first sweep has an omen. Subsequent forecasts are practice aids.
+export function forecastBands(s,q,show){
+ if(q>=1)return s.strips;
+ return show?s.strips.filter(b=>b.age>0):[];
+}
 export function finalHazards({s,q,poses,show},tools){
  const {g,circle,poly,text,line,glow,unglow,waterStack,rad}=tools;
  const elapsed=q*s.sec;
  const pulse=.5+.5*Math.sin(q*pi*6);
+ const locked=s.lines&&bladeClock(s,q)>=akhStart-1e-8;
  // All distances below follow the same perpendicular axis as the hit test.
  function band(b,kind){
    const [x,y]=b.n,light=b.light,color=light?'#ffcc74':'#bd8aff',hot=light?'#fff8d1':'#f4deff';
@@ -112,12 +118,12 @@ export function finalHazards({s,q,poses,show},tools){
    }
    g.restore();
  }
- g.save();circle(o,99.5);g.clip();
+ g.save();circle(o,s.lines?100:99.5);g.clip();
  if(s.lines){
    for(const b of s.lines)if(bladeClock(s,q)<b.at-1e-8)band(b,'origin');
    const alerts=warnings(s,q);
    for(const b of alerts)if(b.pair*2>s.tick)band(b,'omen');
-   for(const b of s.strips)if(2*b.pair<s.tick||q===1)band(b,'next');
+   for(const b of forecastBands(s,q,show))band(b,'next');
    if(elapsed<.32)for(const b of s.previous)band(b,'flash');
    for(const b of alerts)if(b.pair*2===s.tick)band(b,'omen');
    if(show&&s.tick<7){
@@ -125,7 +131,7 @@ export function finalHazards({s,q,poses,show},tools){
      circle(s.base,1.85,'#0c1725','#fdf1b2',.48);
      line([x-3,y],[x+3,y],'#fdf1b2',.32);line([x,y-3],[x,y+3],'#fdf1b2',.32);
    }
-   if(s.tick>=5){
+   if(locked&&s.tick<=8){
      line(o,rad(93,s.angle+pi/2),'#fff3cebd',.52);
      const p=rad(34,s.angle+pi/2);
      g.save();g.translate(...p);g.rotate(s.angle);
@@ -179,15 +185,16 @@ export function finalHazards({s,q,poses,show},tools){
  }
  g.restore();
  // A compass emblem indicates the locked orientation without obscuring the floor.
- const heading=s.tank!=null?Math.atan2(poses[s.tank][1],poses[s.tank][0]):(s.angle||0)+pi/2;
+ const tank=s.lines&&!locked?0:s.tank;
+ const heading=tank!=null?Math.atan2(poses[tank][1],poses[tank][0]):(s.angle||0)+pi/2;
  g.save();g.rotate(heading);
- circle(o,34,null,'#d7e7ff70',.45);
+ circle(o,s.lines?35:34,null,'#d7e7ff70',.45);
  circle(o,6.8,'#111729d9','#e2cf99',.5);
  glow('#e1c997',1.5);
  poly([[8.4,0],[-3.3,-4.5],[-.7,0],[-3.3,4.5]],'#f5dfa7');
  unglow();g.restore();
- if(s.kind==='stack')for(const p of s.bases){
+ if(s.kind==='stack'&&bladeClock(s,q)<akhHit)for(const p of s.bases){
    circle(p,stackRadius,'#ffce7329','#ffe18d',.53);
-   waterStack(p,(1-q)*s.sec);
+   waterStack(p,akhHit-bladeClock(s,q));
  }
 }
