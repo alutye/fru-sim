@@ -33,6 +33,11 @@ P4通し|Full P4
 ジョブ変更|Jobs
 操作するポジション|Select your role
 練習設定|Practice
+ミス記録|Mistake log
+ミス記録 {}|Mistakes {1}
+今回の練習|This attempt
+{} 場面をノーミスで通過|{1} checkpoints without mistakes.
+ミス記録で原因と位置を確認できます|Open the mistake log to review causes and positions.
 被弾記録|Hit log
 被弾記録 {}|Hit log {1}
 再生速度|Speed
@@ -602,7 +607,6 @@ D（西）|D (W)
 エアロガ・ブリザガ|Aero & Blizzard
 ホーリー・砂時計|Unholy Darkness & hourglasses
 竜頭処理済み|Dragon head taken.
-北の欠片の手前へ|Stop just short of the northern fragment.
 次の大波に備える|Get ready for the next Tidal Light.
 竜頭処理|Dragon heads
 竜頭|Dragon heads
@@ -676,8 +680,15 @@ Cの左右に広がる|Spread to either side of C.
 赤風と北{}のエラプを結ぶ直線上に重なる|Stack in line with Red Wind and N{1} Eruption.
 エアロガ後は南寄りに退避|After Aero, retreat south.
 無色の砂時計が消えるのを待つ|Wait for the unlinked hourglasses to clear.
+飛ばしたらすぐ竜頭へ|Take your dragon head immediately after the knockback.
+発動後は南へ退避|Move south after Aero resolves.
+青3人を飛ばしたらすぐに自分側の竜頭を取り、南へ戻る|After launching the three blues, immediately take your head and return south.
+南へ戻る|Return south.
+南で待機|Wait in the south.
+反対側の竜頭に近づかない|Stay clear of the opposite head.
+南側へ移動|Move south.
 爆走|Run!
-竜頭に当たったら北の欠片の手前まで走り抜ける|After touching the head, run north and stop just short of the fragment.
+北の外周へ走り、無色の砂時計を避ける|Run to the north edge and dodge the unlinked hourglasses.
 北{}でホーリー頭割り|Stack for Unholy Darkness in the N{1}.
 欠片に当たらないよう少し南へ|Stay a little south to avoid the fragment.
 無色の着弾後、南{}の{}の外側で小さい竜頭の鼻先に当たる|After the unlinked blasts, touch the small head's nose outside {2} (S{1}).
@@ -910,7 +921,7 @@ catalog(`最高|Best
 失敗|Failed
 途中練習|Checkpoint
 全体練習|Full attempt
-現在のタブの記録です。先頭から本番モードで始め、ダメ低なしで最後まで通すと連続成功に加算します。|Stats for this tab. Start in Raid mode at the first checkpoint and finish without Damage Down to extend your streak.
+現在のタブの記録です。先頭から本番モードで始め、ミスもダメ低もなく最後まで通すと連続成功に加算します。|Stats for this tab. Start in Raid mode at the first checkpoint and finish without mistakes or Damage Down to extend your streak.
 途中開始とリトライはミス分析のみ。お手本は記録しません。|Checkpoint runs and retries count only toward mistakes. Demos are excluded.
 直近100件を集計。場面を選ぶと同じギミックから練習できます。|Based on the last 100 mistakes. Pick a checkpoint to practice it.
 この場面を練習|Practice here

@@ -1,5 +1,5 @@
-import {summarize} from './records.js?v=46';
-import {isEnglish,localized} from './english.js?v=46';
+import {summarize} from './records.js?v=57';
+import {isEnglish,localized} from './english.js?v=57';
 export function showReport({records,mode,tab,canJump,jump,modal,dialog}){
  const en=isEnglish(),l=(ja,eng)=>en?eng:ja;
  const d=records.read(mode),groups=summarize(d.events);
@@ -7,9 +7,9 @@ export function showReport({records,mode,tab,canJump,jump,modal,dialog}){
  const metrics=[['連続成功',d.current],['自己ベスト',d.best],['成功率',pct],['完走成功',d.clears+' / '+d.total]];
  modal(localized('ミス分析')+' · '+tab,
    '<div class="scoreboard">'+metrics.map(([label,n])=>'<div><small>'+label+'</small><b>'+n+'</b></div>').join('')+'</div>'+
-   '<p>現在のタブの記録です。先頭から本番モードで始め、ダメ低なしで最後まで通すと連続成功に加算します。</p>'+
+   '<p>現在のタブの記録です。先頭から本番モードで始め、ミスもダメ低もなく最後まで通すと連続成功に加算します。</p>'+
    '<p>途中開始とリトライはミス分析のみ。お手本は記録しません。</p>'+
-   '<p>'+l('ルームでは自分のダメ低とパーティの失敗を記録します。','Room stats count your Damage Down and party wipes.')+'</p>'+
+   '<p>'+l('ルームでは自分のダメ低とパーティのミスを記録します。ミス後も最後まで進みます。','Room stats track your Damage Down and party mistakes. Practice continues after mistakes.')+'</p>'+
    (records.temporary?'<p>保存できないため、このページを開いている間だけ記録します。</p>':'')+
    (groups.length?'<h3>ミスの多い場面</h3><p>'+l('直近100件を集計。','Last 100 mistakes. ')+(canJump?l('場面を選ぶとそこから練習できます。','Select a checkpoint to practice it.'):'')+'</p><div id="ranking"></div><h3>直近のミス</h3><p>'+l('上が北です。× は判定時の位置です。','North is up. The × marks the position at the check.')+'</p><div id="recent"></div>':'<p class="statEmpty">まだミスはありません</p>'),
    '<button id="back" class="primary">閉じる</button>');

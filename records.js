@@ -32,7 +32,7 @@ export function createRecords(){
    d.events.unshift({...event,full,at:Date.now()});
    d.events.length=Math.min(100,d.events.length);
    save(tab,d);
-   if(event.fatal)stop();
+   // A missed check invalidates the clear, but later checks still count.
  }
  function complete(){
    if(pull?.full&&!pull.missed){

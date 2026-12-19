@@ -1,10 +1,10 @@
 import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=50';
 import {displayTime,publishAt} from './net-sync.js?v=48';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=56';
-import {createRecords} from './records.js?v=46';
-import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=56';
+import {installLanguage,isEnglish,localized} from './english.js?v=57';
+import {createRecords} from './records.js?v=57';
+import {showReport} from './report.js?v=57';
+import {englishHelp} from './help-en.js?v=57';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -14,11 +14,11 @@ import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=47';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
-import {chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=56';
-import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=56';
+import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,resumeLanding,akhMorn,waymarks} from './drill.js?v=57';
+import {effects,names,secondsLeft,canProtect} from './effects.js?v=57';
+import {resize,render,setJobIcons} from './draw.js?v=57';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=56';
+import {createMarkers,rememberMiss,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=57';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=55';
 const $=s=>document.querySelector(s);
 const icons={
@@ -192,7 +192,7 @@ function beginWalk(){
  return createWalk(botStart,me,demo,marks,i=>!!occupant(i));
 }
 const historyKey='p4-damage-v1';
-let historyLog=[];
+let historyLog=[],misses=[];
 const records=createRecords();
 let fullAttempt=false;
 function beginStats(full){
@@ -216,18 +216,18 @@ function logMistake(reason,fatal,point=live,owner=me,index=idx,detail=''){
    reason:String(reason).slice(0,240),detail:String(detail).slice(0,240),located,point:located?[...point]:[0,0]});
  showStreak();
 }
-function logFailure(info){
+function logFailure(info,index=idx){
  if(!info)return;
  const detail=info.cause==='パーティの位置を確認して、同じ配置でもう一度。'?'':info.cause;
  if(info.brokenChains){
    const linked=[...new Set(info.brokenChains.flat())];
-   const point=linked.includes(me)?live:null;
-   logMistake(info.error,true,point,linked,idx,detail);
+   const point=linked.includes(me)?info.positions?.[me]??live:null;
+   logMistake(info.error,true,point,linked,index,detail);
    return;
  }
  const owner=info.failedRole??(visitor()?roster[0]:me);
  const seat=Number.isInteger(owner)?owner:me;
- logMistake(info.error,true,info.failedPoint??(seat===me?live:null),seat,idx,detail);
+ logMistake(info.error,true,info.failedPoint??(seat===me?live:null),seat,index,detail);
 }
 try{
  const saved=JSON.parse(localStorage.getItem(historyKey)||'[]');
@@ -236,7 +236,7 @@ try{
 }catch{}
 function addHit(hit){
  logMistake(hit.source,false,hit.point,hit.role,hit.index??idx);
- damage={...hit,index:idx};
+ damage={...hit,index:hit.index??idx};
  historyLog=[hit,...historyLog].slice(0,20);
  try{localStorage.setItem(historyKey,JSON.stringify(historyLog))}catch{}
  ping(225,.22);toast('ダメ低　'+hit.source+'に被弾');
@@ -268,7 +268,7 @@ function toast(str){
  if(str)toastId=setTimeout(()=>$('#notice').textContent='',1550)
 }
 function ready(at=0,run=false,keep=false){
- records.stop();fullAttempt=false;
+ records.stop();fullAttempt=false;misses=[];
  if(run)beginStats(false);
  if(!run)practiceStart=at;
  const retryReturn=!!flight&&run&&steps[at].skill;
@@ -656,7 +656,7 @@ function hint(){
  }
  if(s.intercept?.includes(me)&&marks.heads.has(me)){
    const next=steps[idx+1];
-   const where=s.id==='head'?'次の大波に備える。':next.aim[me]===next.holy?'ホーリーの頭割りへ。':'北の欠片の手前へ。';
+   const where=s.earlyWind===me?'南へ戻る。反対側の竜頭に近づかない。':s.id==='head'?'南へ戻る。次の大波に備える。':me===next.rush?'北の外周へ走り、無色の砂時計を避ける。':'ホーリーの頭割りへ。';
    return '竜頭処理済み。'+(guide||demo?where:'');
  }
  if(s.id==='wave2'&&marks.taken.has(me))return '青牙は解除済み。南北の大波の2列目を避けてからY字へ。';
@@ -684,8 +684,10 @@ function update(){
    if(wingPending(s,beat))$('#title').textContent='片翼の線・'+(s.light?'光':'闇');
    else if(!s.n&&towerCue(s,elapsed)>=2)$('#title').textContent='光と闇の片翼・①';
  }
- const passed=results.filter(v=>v==='good'||v==='hurt').length;
- $('#detail').textContent=done?(demo?'「お手本設定」で「自分で操作」に切り替えると、同じ配置を練習できます。':passed+' / '+steps.length+' 場面をクリア。'+(damage?'ダメ低あり。被弾記録から場所を確認できます。':streak===steps.length?'一度もミスせずに完走しました。':'同じ配置での再挑戦や、再抽選ができます。')):failure?.cause||hint();
+ const passed=results.filter(v=>v==='good').length;
+ const checked=results.filter(Boolean).length;
+ const summary=misses.length?'ミス記録で原因と位置を確認できます。':damage?'ダメ低あり。被弾記録から場所を確認できます。':streak===steps.length?'一度もミスせずに完走しました。':'同じ配置での再挑戦や、再抽選ができます。';
+ $('#detail').textContent=done?(demo?'「お手本設定」で「自分で操作」に切り替えると、同じ配置を練習できます。':passed+' / '+checked+' 場面をノーミスで通過。'+summary):failure?.cause||hint();
  const attack=$('#attack'),slot=marks.slots.indexOf(me);
  attack.hidden=!!lead||!marking(s.id)||!marks.blue||miss||done||((s.returnIn||s.id==='place')&&marks.taken.has(me));
  attack.classList.toggle('taken',marks.taken.has(me));
@@ -699,7 +701,7 @@ function update(){
    $('#title').textContent=stageName(target||s);
    $('#detail').textContent='立ち位置と担当ロールを確認してください。';
  }
- $('#history').textContent='被弾記録'+(historyLog.length?' '+historyLog.length:'');
+ $('#history').textContent=misses.length?'ミス記録 '+misses.length:'被弾記録'+(historyLog.length?' '+historyLog.length:'');
  $('#float').hidden=!paused&&!done;
  $('#float').textContent=paused?'一時停止':done?(demo?'お手本終了':'練習終了'):'';
  let action=miss?['reset',flight?(flight[0].blocked?'Y字設置から再挑戦':'リターンから再挑戦'):'ここから再挑戦']:done?['reset','もう一度']:paused?['play','再開']:playing?(rate||flight||lead?['pause','一時停止']:['check','位置を判定']):['play',demo?'お手本再生':repeatPattern?'同じ配置で開始':lead?'練習開始':'ここから開始'];
@@ -731,7 +733,7 @@ function action(counted=false){
   if(s.skill&&!demo&&!guard&&!canProtect(s,elapsed)){
     elapsed=s.returnIn-2;clockText();return
   }
-  if(s.lb&&lbUsed<0){
+  if(s.lb&&lbUsed<0&&elapsed<s.sec*(s.lb.min+.06)){
     elapsed=s.sec*(s.lb.min+.06);
     if(lbWho()<0)issueLB(-1);
     else{clockText();toast(shortcut('lb')+' またはボタンでLB3を発動');return}
@@ -758,23 +760,34 @@ function pause(){
    update();
  }
 }
-function fail(reason){
- logFailure(reason);
- failure=reason;state='fail';results[idx]='bad';streak=0;resetMotion();ping(164,.34);update();
+function noteMiss(info,index=idx,part=beat,time=elapsed){
+ const event=rememberMiss(misses,index,part,time,info);
+ if(!event)return;
+ logFailure(event,index);
+ results[index]='bad';
+ if(!visitor())streak=0;
+ // Never interrupt input or the next cast. Prefer the local player's toast.
+ const own=event.failedRole===me||event.brokenChains?.some(pair=>pair.includes(me));
+ if(!own&&misses.some(e=>e.index===index&&e.beat===part&&e.failedRole===me))return;
+ const role=roles[event.failedRole];
+ toast((role?role+'　':'')+event.error);
+ ping(164,.2);
+}
+function chainMarks(){
+ return chainPhase(s,elapsed)?misses.find(e=>e.brokenChains)?.brokenChains:undefined;
 }
 // Solo and the room host use the same live NPC positions as the board.
 function checkChains(){
- if(demo||lead||state!=='run'||chainPhase(s,elapsed)!=='active')return false;
+ if(demo||lead||state!=='run'||chainPhase(s,elapsed)!=='active'||chainMarks())return;
  const poses=botStart.map((p,i)=>botPose(p,i,elapsed/s.sec));
  const broken=chainFailure(data.l,poses);
- if(!broken)return false;
- fail(broken);
- return true;
+ if(broken){noteMiss({...broken,positions:poses.map(p=>p.slice())});update()}
 }
 function judge(){
- if(state!=='run'||checkChains())return;
+ if(state!=='run')return;
+ checkChains();
  if(s.lb&&lbUsed<0&&lbWho()>=0){
-   fail({failedRole:lbWho(),failedPoint:null,error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中にホットバー中央のLB3ボタンか設定したキーで発動します。'});return;
+   noteMiss({failedRole:lbWho(),failedPoint:null,error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中にホットバー中央のLB3ボタンか設定したキーで発動します。'});
  }
  sampleBlade();
  if(demo&&s.skill)casts.guard=skillTime()-2;
@@ -782,12 +795,12 @@ function judge(){
  pickUp(live);
  const check=wingCheck(s,beat);
  const group=(s.kind==='tower'||s.id==='dance')?botStart.map((p,i)=>botPose(p,i,elapsed/s.sec)):
-   guests.size?s.pos.map((p,i)=>i===me?live:occupant(i)?.p??p):undefined;
+   (guests.size||s.id==='aero')?s.pos.map((p,i)=>i===me?live:occupant(i)?.p??p):undefined;
  if(!demo&&!flight&&!awaitingParty){
    const outcome=resolve(check,live,me,guard,beat,marks,damage,group,stackParty);
-   if(outcome.error){fail(outcome);return}
+   if(outcome.error)noteMiss({...outcome,failedRole:me,failedPoint:live});
    if(outcome.hit)addHit(outcome.hit);
-   if(!judgeGuests(group,check))return;
+   judgeGuests(group,check);
  }
  // An early manual confirmation must not make uncollected circles vanish.
  if(!rate&&s.pickup&&beat===1&&walk.pending()){
@@ -797,7 +810,8 @@ function judge(){
  if((s.wave||s.kind==='tower'&&s.line!=null)&&!beat){beat=1;tock=-1;ping(660);update();return}
  if(!demo){
    const hurt=damage?.index===idx||Array.from(guests.values()).some(a=>a.damage?.index===idx);
-   results[idx]=hurt?'hurt':'good';streak=hurt?0:streak+1;
+   if(results[idx]!=='bad')results[idx]=hurt?'hurt':'good';
+   streak=results[idx]==='good'?streak+1:0;
  }
  if(idx===steps.length-1){records.complete();state='done';resetMotion();ping(960,.42);update();return}
  const prev=s,lastPos=live;
@@ -832,9 +846,8 @@ function judge(){
  if(s.initial)live=[...s.initial[me]];
  if(s.knock){
    groupFrom=prev.launch;
-   const landing=aeroLanding(prev,me,lastPos,group);
-   if(s.knock.includes(me))live=landing;
-   for(const i of s.knock)botStart[i]=me===prev.caster?landing:s.land;
+   for(const i of s.knock)botStart[i]=resumeLanding(prev,i,group[i],group);
+   if(s.knock.includes(me))live=botStart[me];
  }
  if(s.back){
    live=[...(returnPoint||s.back[me])];
@@ -930,6 +943,7 @@ function movement(dt){
  }
 }
 function tween(start,end,t,i){
+ if(i===s.earlyWind)return windRunPose(s,start,t*s.sec);
  if(s.id==='chain')return chainPose(start,end,t*s.sec);
  if(s.id==='dance')return approach(start,end,moveSpeed*t*s.sec);
  if(s.kind==='tower')return towerActor(s,steps[idx+1],beat,t*s.sec,i,start,approach);
@@ -960,7 +974,7 @@ function updateFlight(){
  if(index!==beat){beat=index;tock=-1;update()}
  if(fall){
    const reason=flight[0].blocked?'2発目は防げません。Y字の設置位置をもう少し'+ns(data.c.n)+'寄りに。':(casts.guard===null?'':'効果時間が足りません。')+'リターン残り2秒から '+protectName()+'で1発目を防ぎます。';
-   fail({error:(index+1)+'発目で場外へ',cause:source+'からのノックバックで落下。'+reason});
+   noteMiss({failedRole:me,failedPoint:point,error:(index+1)+'発目で場外へ',cause:source+'からのノックバックで落下。'+reason});
  }
 }
 function advanceSegment(dt){
@@ -990,8 +1004,9 @@ function advanceSegment(dt){
    else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);}
    else{if(flyFrom){live=flyTo;flyFrom=null}movement(dt)}
    if(state==='run')moveGuests(dt,previousTime);
-   if(checkChains())return;
+   checkChains();
    if(rate&&elapsed>=bladeSample(s)-1e-8)sampleBlade();
+   if(s.earlyWind!=null&&s.earlyWind!==me&&!occupant(s.earlyWind)&&marks.botWind(s,botStart,previousTime,elapsed))members();
    pickUp(before,previousTime);
    if(guideCue()!==oldCue)update();else clockText();
    if(awaitingParty){if(!walk.pending())judge()}
@@ -1006,7 +1021,7 @@ function positionOK(poses){
  if(s.intercept?.includes(me))return marks.heads.has(me);
  const target=currentGuide(me);
  if(target!==s)return !assess(target,live,me,guard)&&!areaHits(target,live,me).length;
- return !assess(wingCheck(s,beat),live,me,guard,s.id==='place'?1:beat,undefined,s.p5?poses:undefined);
+ return !assess(wingCheck(s,beat),live,me,guard,s.id==='place'?1:beat,undefined,(s.p5||s.id==='aero')?poses:undefined);
 }
 let lastRender=0;
 function frame(now){
@@ -1040,7 +1055,7 @@ function frame(now){
   const target=state!=='done'&&!flight;
   const show=target&&(guide||demo);
   const inside=positionOK(poses);
-  render({realMode,camera:camera.begin(live),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',brokenChains:failure?.brokenChains,show,inside});
+  render({realMode,camera:camera.begin(live),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',brokenChains:chainMarks()??failure?.brokenChains,show,inside});
   lastRender=now;
  }
  requestAnimationFrame(frame)
@@ -1148,9 +1163,24 @@ function modal(title,content,foot){
 $('#close').onclick=()=>dialog.close();
 dialog.onclick=e=>{if(e.target===dialog){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()}};
 function showHistory(){
- modal('ダメ低の被弾記録','<p>'+(historyLog.length?'上が北です。オレンジの × が被弾位置です。このブラウザの直近20件を新しい順に表示します。':'ダメ低の記録はまだありません。')+'</p>',
+ modal(misses.length?'ミス記録':'ダメ低の被弾記録',(misses.length?'<h3>今回の練習</h3><div id="pullMisses"></div><h3>ダメ低の被弾記録</h3>':'')+'<p>'+(historyLog.length?'上が北です。オレンジの × が被弾位置です。このブラウザの直近20件を新しい順に表示します。':'ダメ低の記録はまだありません。')+'</p>',
  '<button class="primary" id="back">閉じる</button>');
  $('#back').onclick=()=>dialog.close();
+ for(const e of misses){
+   const row=document.createElement('div'),stage=steps[e.index];
+   row.className='record incident';
+   row.innerHTML='<div class="map"><i></i></div><div><small></small><strong></strong><span></span></div>';
+   const linked=e.brokenChains?[...new Set(e.brokenChains.flat())]:[e.failedRole];
+   const point=e.failedPoint??e.positions?.[linked.includes(me)?me:linked[0]];
+   if(Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)){
+     const pin=row.querySelector('i');
+     pin.style.left=(50+point[0]/2)+'%';pin.style.top=(50+point[1]/2)+'%';
+   }else row.querySelector('.map').hidden=true;
+   row.querySelector('small').textContent=[linked.map(i=>roles[i]).join(' / '),(stage.round?'P5 #'+stage.round+' · ':'')+localized(stage.label),Number(e.elapsed).toFixed(1)+'s'].join(' · ');
+   row.querySelector('strong').textContent=localized(e.error);
+   row.querySelector('span').textContent=e.cause?localized(e.cause):'';
+   $('#pullMisses').append(row);
+ }
  for(const {point:[x,y],role,source,step} of historyLog){
    const row=document.createElement('div');
    row.className='record';
@@ -1221,7 +1251,7 @@ $('#help').onclick=()=>{
  <p>パーティから担当を選択し、「練習開始」を押してください。ソロではほかの7人が自動で動きます。初期表示は上が北です。</p>
  <p>フィールドマーカーは<a href="https://tuufless.github.io/xivjp/ultimates/fru/#markers" target="_blank" rel="noopener noreferrer">XIVJPの配置</a>に合わせ、中心から10mの円周上に北から時計回りで A・1・B・2・C・3・D・4 と並べています。</p>
  <p><strong>本番モード</strong>　P4とP5で移動先の点・円、ガイド線、先読み表示、担当や動き方のヒントを隠します。視点固定式でもカメラは手動です。敵の詠唱、攻撃予兆、デバフ、頭割りや攻撃番号は残ります。設定はブラウザに保存され、ルームでは自分の画面だけに適用されます。本番モードをオフにすると元のガイド設定に戻ります。</p>
- <p>本番モードで先頭からダメ低なしで完走すると連続成功に加算します。練習設定の「ミス分析」で現在と最高の連続成功数、成功率、場面ごとのミスと位置を確認できます。記録は練習タブごとにブラウザに保存します。</p>
+ <p>本番モードで先頭からミスもダメ低もなく完走すると連続成功に加算します。練習設定の「ミス分析」で現在と最高の連続成功数、成功率、場面ごとのミスと位置を確認できます。記録は練習タブごとにブラウザに保存します。</p>
  <p>水色の点と円は移動先の目安です。移動ガイドをオフにすると、点と円を残して誘導線と矢印を隠します。円から多少外れても、塔を踏む、扇を重ねない、テイカーに巻き込まれないなどの条件を満たせば成功です。オレンジの帯は大波です。波の進行方向を示す矢印はガイドをオフにしても残ります。</p>
  <p>「ジョブ変更」でロールごとのジョブを選べます。ソロの編成はこのブラウザーに保存します。ルームでは「自分のジョブ」で選ぶと全員の画面に反映されます。ホストは「編成を変更」からNPCのジョブも変更できます。同じジョブがいるときは盤面のアイコンに担当ロールを併記します。青魔道士は表示用で、練習上は魔法DPSとして扱います。ジョブを変更しても、塔・整列・LBの担当はD1・D2が近接枠、D3・D4が遠隔枠のままです。</p>
  <p>盤面上部に敵の詠唱と完了までの秒数を表示します。詠唱完了と着弾はずれることがあります。短縮した区間の秒数は練習用の目安です。途中から練習すると、その時点の詠唱の続きが表示されます。</p>
@@ -1234,7 +1264,7 @@ $('#help').onclick=()=>{
  <p>「キー設定」でキーボードとゲームパッドの割り当てを変更できます。キーボードのサブ欄にはもう1つキーを登録できます。</p>
  <p><strong>移動</strong>　${directions.map(id=>bindings.keyboard[id].map(keyName).join(' / ')).join('、')}・左右同時押し・タップ<br><strong>開始／停止</strong>　${key('go')}　　<strong>最初から</strong>　${key('restart')}<br><strong>アムレン／堅実魔</strong>　${key('guard')}（リターン残り2秒が目安）</p>
  <p>再生速度を「手動」にすると制限時間がなくなり、${key('go')} で位置を判定できます。タイムラインを選ぶと、その場面の直前から始まります。</p>
- <p>「練習開始」では固定条件を除いて再抽選します。P4の冒頭・竜詩・時間結晶から始めると2秒の準備時間があり、P5の光塵の剣から始めると6秒の詠唱があります。線やデバフの秒数は付与時から進みます。再開・ミス後の再挑戦・「ここから開始」では配置を維持します。Shift＋${key('restart')} で同じ配置の先頭に戻れます。</p>
+ <p>「練習開始」では固定条件を除いて再抽選します。P4の冒頭・竜詩・時間結晶から始めると2秒の準備時間があり、P5の光塵の剣から始めると6秒の詠唱があります。線やデバフの秒数は付与時から進みます。再開・「ここから開始」では配置を維持します。Shift＋${key('restart')} で同じ配置の先頭に戻れます。</p>
  <h3>P5　最終フェーズ</h3>
  <p>エクサの避け方は「練習設定」で選べます。タイムライン上部から周回とギミックを選べます。攻撃範囲・判定間隔・LBの受付時間は目安です。アク・モーン詠唱開始時のMT位置で正面を固定します。</p>
  <p><strong>光塵の剣</strong>　6本の線は基準点から10m。1本から内外に光と闇が幅5mずつ進みます。6秒詠唱の完了を0秒とし、4.1秒・8.1秒・12.1秒に予兆が出ます。各組は7秒後に着弾し、以後2秒おきに5m進みます。ガイドをオフにすると各組の初弾だけ予兆が出ます。水色の目標点と円は残ります。</p>
@@ -1252,31 +1282,31 @@ $('#help').onclick=()=>{
  <h3>ルームでの練習</h3>
  <p>ホストは開始ボタンの上で1〜60秒を指定し、「カウント開始」を押せます。全員の盤面に実時間で残り秒数が表示され、ゼロで開始・再開・再挑戦します。参加者は誰でも「カウント中止」ボタンか一時停止のキー・ボタンで取り消せます。秒数の変更とカウント開始はホストが行います。通常の準備時間はカウントに置き換わります。P5の詠唱時間は変わりません。</p>
  <p>ホストがルームを作成し、招待リンクまたはコードを仲間に渡します。待機中は各自で空いているロールを選べます。緑の点はほかの参加者です。空き枠はNPCが担当します。</p>
- <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。ミスすると全員が止まり、ホストが再挑戦できます。手動判定とお手本はソロ専用です。</p>
+ <p>ホストが範囲・速度・開始位置を決め、練習を開始します。各自で移動とアムレン・堅実魔を操作してください。誰かがミスしても全員で最後まで続けられます。手動判定とお手本はソロ専用です。</p>
  ${cloudEndpoint?'<p>「Cloudflare」ではサーバーが進行と判定を担当します。Ping はサーバーとの往復時間です。進行役が退出すると、次に参加した人に操作権が移ります。</p>':''}
  <p>「自動」では別の端末と直接通信を試し、つながらない場合は中継を使います。ルームの数値は各参加者とホスト間の往復時間（Ping）です。自分の移動は入力直後から表示し、判定はホストが行います。直接通信が不安定な場合は全員「中継のみ」で作り直してください。ホストがタブを閉じると終了します。</p>
  <h3>ダメ低と被弾記録</h3>
- <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚、またはダメ低中にもう1枚受けると練習が止まります。塔や竜頭などの担当ミスは別に判定します。</p>
+ <p>大波・砂時計・ウィングの半面攻撃・他人のテイカーを1枚受けるとダメ低が付き、オレンジの × が残ります。同時に複数枚受けた場合やダメ低中の再被弾、塔や竜頭の担当ミスは、タイムラインに赤で記録します。練習は止まりません。「ミス記録」から今回の練習での原因と位置を見返せます。</p>
  <p>「被弾記録」で場所と原因を確認できます。リセットや被弾した場面への巻き戻しでダメ低は解除され、記録はこのブラウザに直近20件まで残ります。保存できない環境ではページを閉じるまで残ります。</p>
  <h3>光と闇の竜詩</h3>
  <p>光の波動は中央に近い4人を狙います。ガイド中の破線は目標位置での扇です。判定直前には実際の立ち位置に向かって開きます。扇を塔や北の欠片に向けず、ほかの扇と重ならないようにします。</p>
  <p>テイカーは攻略図を参考に、練習用に半径6mで判定します。オレンジの破線は着弾予定の円、北の赤い破線は欠片を巻き込む危険がある範囲です。自分が狙われた場合も考えて全員と距離を取ります。</p>
  <p>北は H1・H2・MT・ST、南は D1・D2・D3・D4。中央の2人が少し外側に出るように並びます。足元の金の鎖が線付きの目印です。</p>
  <p><strong>DPSの左右の決め方</strong>　線あり2人と線なし2人に分け、それぞれ番号の小さい方を西、大きい方を東とします。例えばD1・D2に線が付いたら、線ありは西がD1、東がD2。扇を誘導する線なしは西がD3、東がD4です。D3・D4に線が付いたときも、D2が東、D3が西の担当になります。</p>
- <p><strong>鎖の距離</strong>　この練習では線が付いてから7秒後に距離判定が始まり、ウォタガ着弾で終了します。線でつながった相手2人との距離をそれぞれ8〜26mに保ちます。8m未満または26m超で鎖が切れ、全員失敗になります。距離は攻略資料をもとにした目安です。移動ガイド中は10m以下または24m以上で線がオレンジに変わります。</p>
+ <p><strong>鎖の距離</strong>　この練習では線が付いてから7秒後に距離判定が始まり、ウォタガ着弾で終了します。線でつながった相手2人との距離をそれぞれ8〜26mに保ちます。8m未満または26m超で鎖が切れ、パーティのミスとして記録します。距離は攻略資料をもとにした目安です。移動ガイド中は10m以下または24m以上で線がオレンジに変わります。</p>
  <p><strong>塔の決め方</strong>　金の線をリボン型にします。リボンならそのまま、四角なら線付きタンクと東の線付きDPS、砂時計なら線付きタンクと西の線付きDPSが入れ替わります。移動ガイドはこの調整とウォタガの交代を反映した最終位置です。途中でD2とD3が互いの初期位置を踏む必要はありません。</p>
  <p>${statusImages(['water'])} はウォタガ。盤面では対象者2人に向かって、4方向から金色の矢印が集まります。ウィングでは片翼が光った側を避け、反対側で頭割りします。塔の着弾前に南北のウォタガを確認します。2人とも北か南なら、線なしの水持ちが同じ列の扇担当と南北を交代します。宵闇の舞踏技はボスから最も遠い人、続いて最も近い人が対象です。この練習では誘導タンクが東か西の外周で無敵を使って2回受ける配置を取ります。ウォタガ着弾後も線は約2秒残りますが、この練習では距離判定はありません。誘導役以外の7人は着弾したら中央に集まります。</p>
  <p><strong>アク・モーン</strong>　1回目は宵闇を誘導した側のB（東）かD（西）のマーカー上でMTが単独受けし、残り7人は中央で頭割りします。2回目はSTがノックバック後の着地点に近いマーカーと中央の中間で単独受けし、残り7人は反対側のマーカーと中央の中間で頭割りします。続くモーン・アファーでは中央に8人で集合します。</p>
  <h3>時間結晶</h3>
  <p>初期配置では、パーティ欄の左から魔法、赤爪または青牙、リターンが並び、3人にはクワイタスも付きます。移動ガイドをオフにすると、担当名を隠してアイコンで判断できます。盤面の攻撃番号は白円の担当を示します。</p>
  <div class="legend">${Object.keys(names).map(key=>'<span>'+statusImages([key])+names[key]+'</span>').join('')}</div>
- <p>赤氷と赤風は西から H1・MT・ST・D1・D2・D3・D4・H2 の優先順。北の紫線側にエラプ、対角にほかの青3人。赤氷は竜頭に当たった後、同じ側の北にエラプがいればホーリーの頭割りへ、いなければ北の欠片の手前へ走ります。</p>
+ <p>赤氷と赤風は西から H1・MT・ST・D1・D2・D3・D4・H2 の優先順。北の紫線側にエラプ、対角にほかの青3人。赤氷は竜頭に当たった後、同じ側の北にエラプがいればホーリーの頭割りへ、いなければ北の外周へ走って無色の砂時計を避けます。爆走役はブリザガ着弾後、欠片のそばにいても構いません。</p>
  <p><strong>砂時計</strong>　6個の砂時計が、南北の黄線、線なし、紫線の順に2個ずつ発動します。発動済みの砂時計は最後のペアが終わるまで灰色で残ります。デバフ付与を0秒として、黄線は12秒、線なしは17秒、紫線は22秒で判定します。約2秒前にオレンジの円が出ます。着弾時に半径約12mの円の外へ出てください。</p>
- <p><strong>赤風</strong>　黄線の範囲が消えたら、南東は5時、南西は7時の外周へ。床のラグビーボール模様の先端に立ちます。青3人は赤風の少し内側で、対角のエラプに向けて並びます。緑の破線はノックバックの予想経路です。目標に入ると自分の位置に合わせて変わります。</p>
- <p><strong>竜頭</strong>　北から左右に分かれて円周を進みます。赤氷はB・Dの外側、赤風は無色の砂時計の着弾後に2・3の外側で鼻先に当たります。練習では担当の竜頭の鼻先から約2.5m以内に一度入れば赤爪が消え、次の位置へ移動できます。ガイドの水色の点線は竜頭の軌道、矢印は自分の移動先です。</p>
+ <p><strong>赤風</strong>　黄線の範囲が消えたら、南東は5時、南西は7時の外周へ。床のラグビーボール模様の先端に立ちます。青3人は赤風の少し内側で、対角のエラプに向けて並びます。緑の破線は赤風と青の位置から予測した経路です。青3人を飛ばす側は、飛ばした直後に自分側の竜頭を取って南へ戻ります。単独側はまず南で無色の砂時計を避け、爆発後に竜頭を取って南へ戻ります。</p>
+ <p><strong>竜頭</strong>　北から左右に分かれて円周を進みます。赤氷はB・Dの外側、赤風は担当する側で小さい竜頭の鼻先に当たります。練習では担当の竜頭の鼻先から約2.5m以内に一度入れば赤爪が消え、次の位置へ移動できます。ガイドの水色の点線は竜頭の軌道、矢印は自分の移動先です。</p>
  <p><strong>大波</strong>　東西と南北それぞれ4列。オレンジの帯の矢印は波が進む方向を示します。波自体の判定は、着弾時にオレンジの帯の外にいれば成功です。東西の2列目では紫の砂時計も避けてください。南北の4列目はリターンの設置位置も判定します。手動では1列ごとに位置を判定します。</p>
  <p><strong>デバフの秒数</strong>　時間結晶のデバフ付与から33秒後、南北の大波4列目と同時に足元を記録します。設置後は青い円が戻り先です。4秒後にテイカー、さらに3秒後にリターンが発動します。残り2秒または1秒で ${key('guard')} キーか画面下のボタンを押します。手動では残り2秒で止まります。</p>
- <p><strong>ホーリーウィング</strong>　リターンから約4秒後に東西から1発目、約8秒後に南北から2発目が来ます。光る両翼が出た側から反対側へ吹き飛びます。アムレン・堅実魔は6秒間有効で、1発目だけを防ぎます。2発目の着弾時には必ず効果が切れます。全員が南北の大波の進行方向へ、フィールドの半径分ほど吹き飛びます。場外に出た時点で練習が止まります。</p>
+ <p><strong>ホーリーウィング</strong>　リターンから約4秒後に東西から1発目、約8秒後に南北から2発目が来ます。光る両翼が出た側から反対側へ吹き飛びます。アムレン・堅実魔は6秒間有効で、1発目だけを防ぎます。2発目の着弾時には必ず効果が切れます。全員が南北の大波の進行方向へ、フィールドの半径分ほど吹き飛びます。場外に出るとミスを記録し、外周から次の処理を続けられます。</p>
  <p>手動でもウィング中は自動進行します。タイムラインから直接「ホーリーウィング」を選ぶと、1発目の対策を使用済みの状態から始まります。</p>
  <p><strong>Attack Me</strong>　時間結晶の開始時に、青牙の4人に攻撃1〜4が自動で付きます。頭上の番号を確認してください。自分の番号は「攻撃」欄にも出ます。同じ配置での再挑戦では番号が変わりません。</p>
  <p>攻撃①はB（東）、②は2（南東）、③は3（南西）、④はD（西）。赤が竜頭を処理した白円のうち、自分の担当を踏むと青牙が解除されます。波を避けながら踏んでそのまま移動できます。ガイドがオフのときは白円の数字を隠し、担当の円の縁取りを残します。</p>
@@ -1387,8 +1417,7 @@ function moveGuests(dt,previousTime=elapsed){
      const frame=wingFrame(a.flight,elapsed);
      a.p=frame.point;
      if(frame.fall){
-       fail({failedRole:a.role,failedPoint:a.p,error:roles[a.role]+'　'+(frame.index+1)+'発目で場外へ',cause:'設置位置とノックバック対策を確認してください。',retry:a.flight[0].blocked?'place':'return'});
-       return;
+       noteMiss({failedRole:a.role,failedPoint:a.p,error:(frame.index+1)+'発目で場外へ',cause:'設置位置とノックバック対策を確認してください。'},idx,frame.index);
      }
      continue;
    }
@@ -1404,7 +1433,7 @@ function nextActors(prev,group){
    if(prev.id==='place')a.back=[...a.p];
    if(!(prev.strips&&s.strips)&&!(prev.kind==='tower'&&s.kind==='tower')&&(!walk||!isWalkStep(prev)))a.dest=null;
    if(s.initial)a.p=[...s.initial[a.role]];
-   if(s.knock?.includes(a.role))a.p=aeroLanding(prev,a.role,a.p,group);
+   if(s.knock?.includes(a.role))a.p=resumeLanding(prev,a.role,a.p,group);
    if(s.back){
      a.p=[...(a.back||s.back[a.role])];a.flight=wingPath(a.p,data.c,remaining(a.casts,'guard',stageBase));
      a.dir=[0,0];a.dest=null;
@@ -1414,13 +1443,9 @@ function nextActors(prev,group){
 function judgeGuests(group,check){
  for(const a of guests.values()){
    const outcome=resolve(check,a.p,a.role,a.guard,beat,marks,a.damage,group,stackParty);
-   if(outcome.error){
-     fail({...outcome,failedRole:a.role,failedPoint:a.p,error:roles[a.role]+'　'+outcome.error,cause:outcome.cause||'パーティの位置を確認して、同じ配置でもう一度。'});
-     return false;
-   }
+   if(outcome.error)noteMiss({...outcome,failedRole:a.role,failedPoint:a.p});
    if(outcome.hit){a.damage={...outcome.hit,index:idx};toast(roles[a.role]+' にダメ低');members()}
  }
- return true;
 }
 function roomMessage(key,m){
  if(!net)return;
@@ -1494,7 +1519,7 @@ function streamView(now,poses){
  const stamp=performance.now();
  const countdown=pullUntil?Math.max(.001,(pullUntil-stamp)/1000):0;
  const shared={type:'view',at:stamp,countdown,pullId,links:linkList(),round,mode,fullAttempt,jobs,idx,lbUsed,facing,soloMark:s.soloMark,elapsed,beat,rate,lead,state,results,streak,poses,stageBase,
-   taken:[...marks.taken],heads:s.intercept?[...marks.heads]:undefined,roster:seats(),failure,repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
+   taken:[...marks.taken],heads:s.intercept?[...marks.heads]:undefined,roster:seats(),failure,misses:misses.filter(e=>e.index>=idx-1||e.brokenChains&&s.chainAt!=null),repeatPattern,downs:[...(damage?[me]:[]),...Array.from(guests.values()).filter(a=>a.damage).map(a=>a.role)]};
  const personal=new Map();
  for(const [key,a] of guests)personal.set(key,{me:a.role,guard:a.guard,casts:a.casts,damage:a.damage,returnPoint:a.back,
      flight:a.flight,dest:a.dest,ack:a.ack,dir:a.dir});
@@ -1514,7 +1539,7 @@ function applyView(m){
    let next;
    try{next=build(m.mode,m.data,bladeMethod)}catch{return}
    if(!next[m.idx])return;
-   mode=m.mode;data=m.data;steps=next;round=m.round;
+   mode=m.mode;data=m.data;steps=next;round=m.round;misses=[];
    if(net.cloud&&m.state==='ready')practiceStart=m.idx;
  }
  if(!steps[m.idx])return;
@@ -1559,7 +1584,10 @@ function applyView(m){
  marks.taken=new Set(m.taken);marks.heads=new Set(m.heads);
  if(fresh||state==='ready')records.stop();
  if(state==='run'&&(fresh||prior==='ready'||prior==='fail'||prior==='done'))beginStats(!!m.fullAttempt&&idx===0);
- if(damage&&(!oldDamage||oldDamage.index!==damage.index))addHit(damage);
+ if(damage&&(fresh||!oldDamage||oldDamage.index!==damage.index))addHit(damage);
+ if(Array.isArray(m.misses))for(const e of m.misses){
+   if(e&&Number.isInteger(e.index)&&steps[e.index]&&typeof e.error==='string')noteMiss(e,e.index,e.beat,e.elapsed);
+ }
  if(state==='fail'&&prior!=='fail')logFailure(failure);
  if(state==='done'&&prior!=='done')records.complete();
  if(prior!=='run'&&state==='run'&&dialog.open)dialog.close();
@@ -1576,7 +1604,7 @@ function syncGuestTime(now){
  if(flight)beat=wingFrame(flight,elapsed).index;
 }
 function refreshGuest(change){
- const token=JSON.stringify([round,state,me,idx,s.soloMark,beat,guideCue(),!!lead,!!pullUntil,guard,lbUsed,[...marks.taken],[...marks.heads],roster,rate,remoteDown,jobs]);
+ const token=JSON.stringify([round,state,me,idx,misses.length,s.soloMark,beat,guideCue(),!!lead,!!pullUntil,guard,lbUsed,[...marks.taken],[...marks.heads],roster,rate,remoteDown,jobs]);
  if(token!==viewKey){
    viewKey=token;$('#speed').value=String(rate);update();
    if(!realMode&&change&&s.id==='take2'&&state==='run')toast('リターン設置　青い円が戻り先です');
@@ -1602,7 +1630,7 @@ function drawGuest(now){
  }
  const target=state!=='done'&&!flight;
  render({realMode,camera:camera.begin(visual[me]),preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
-   guard,marks,damage,flight,returnPoint,target,miss:state==='fail',brokenChains:failure?.brokenChains,show:target&&guide,
+   guard,marks,damage,flight,returnPoint,target,miss:state==='fail',brokenChains:chainMarks()??failure?.brokenChains,show:target&&guide,
    inside:positionOK(visual)});
 }
 function dropped(key){
@@ -1794,7 +1822,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=56':'?v=56')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=57':'?v=57')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

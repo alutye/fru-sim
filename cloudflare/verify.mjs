@@ -1,6 +1,6 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
-import {chainPhase,dragonAt,dragonReach,assess} from '../drill.js?v=56';
+import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=57';
 import {Encounter} from './engine.mjs';
 import {towerAim,towerCue} from '../p5.js?v=47';
 function practice(mode,options={}){
@@ -50,8 +50,9 @@ const check=(mode,initial,stop,opts,method)=>{
   if(s.lb&&r.elapsed/s.sec>.51&&r.lbUsed<0)cmd(r,r.lbOwner,'lb',{idx:r.idx});
   r.advance(1/30);
  }
- assert.ok(r.state==='done'||(r.active&&stop(r.step)),JSON.stringify([mode,method,r.idx,r.step.id,r.failure]));
+ assert.ok(r.state==='done'||(r.active&&stop(r.step)),JSON.stringify([mode,method,r.idx,r.step.id,r.misses]));
  assert.ok(!r.results.includes('hurt'),JSON.stringify([mode,method,r.results]));
+ assert.deepEqual(r.misses,[]);
 };
 for(const method of ['nukemaru','idyll','fixed'])for(const wing of [1,-1]){
  const opts={wing,firstTower:1,blade:-1,source:3,cardinal:1,secondTower:1};
@@ -65,7 +66,7 @@ for(const method of ['nukemaru','idyll','fixed'])for(const wing of [1,-1]){
 console.log('Headless P4/P5, all 8 roles, controls, host migration, route variants, wings and LB passed.');
 
 // Deliberately stretch a real tether across the 7s boundary on a guest.
-// A room must stop between snapshots and retry the same layout.
+// Log the first bad instant between snapshots. Explicit reset keeps the layout.
 for(const shape of ['0','1','2']){
  const r=practice('song',{shape});
  cmd(r,0,'start');
@@ -74,19 +75,24 @@ for(const shape of ['0','1','2']){
  r.lead=0;r.elapsed=6.98;
  place(a,[-66,0]);place(b,[0,-30]);place(c,[0,30]);place(d,[66,0]);
  r.advance(.01);assert.equal(r.state,'run');
- r.advance(.05);assert.equal(r.state,'fail');
- assert.ok(Math.abs(r.elapsed-7)<1e-8);
- assert.deepEqual(r.failure.brokenChains,[[d,a]]);
- for(const id of r.players.keys())assert.deepEqual(r.view(id,0,r.poses(),[]).failure,r.failure);
- cmd(r,0,'start');
- assert.ok(r.active);assert.equal(r.failure,null);assert.deepEqual(r.data.l.edges,edges);
+ r.advance(.05);assert.ok(r.active);
+ assert.ok(Math.abs(r.misses[0].elapsed-7)<1e-8);
+ assert.ok(r.elapsed>7);
+ assert.deepEqual(r.misses[0].brokenChains,[[d,a]]);
+ for(const id of r.players.keys()){
+  assert.deepEqual(r.view(id,0,r.poses(),[]).misses,r.misses);
+  assert.equal(r.view(id,0,r.poses(),[],r.misses.length).misses,undefined);
+ }
+ r.advance(.2);assert.equal(r.misses.length,1);
+ cmd(r,0,'jump',{idx:r.idx,repeat:true});cmd(r,0,'start');r.lead=0;
+ assert.ok(r.active);assert.equal(r.misses.length,0);assert.deepEqual(r.data.l.edges,edges);
  r.elapsed=7.1;
  for(const i of r.roster)place(i,r.step.pos[i].slice());
  const moving=r.data.l.towers[2];
  cmd(r,moving,'move',{seq:1,dest:[-7,98]});
  r.advance(1);
- assert.equal(r.state,'fail');
- assert.ok(r.elapsed<r.deadline&&r.failure.brokenChains.some(pair=>pair.includes(moving)));
+ assert.ok(r.active);
+ assert.ok(r.elapsed<r.deadline&&r.misses[0].brokenChains.some(pair=>pair.includes(moving)));
 }
 // The NPC end is evaluated at its current position. Practice jumps get the
 // clock of the selected checkpoint, including the last part of Somber Dance.
@@ -95,16 +101,17 @@ solo.join('lead',4);
 cmd(solo,'lead','start');
 solo.lead=0;solo.elapsed=7.5;
 solo.humans.get(4).p=[0,98];
-solo.advance(.02);assert.equal(solo.state,'fail');
-assert.ok(solo.failure.brokenChains.every(pair=>pair.includes(4)));
+solo.advance(.02);assert.ok(solo.active);
+assert.ok(solo.misses[0].brokenChains.every(pair=>pair.includes(4)));
 const late=practice('all');
 for(const [phase,time,expected] of [['take',.2,'fail'],['water',.2,'fail'],['water',4.48,'fail'],['dance',0,'run'],['dance',1.98,'run'],['dance',2,'run']])for(const spacing of [0,90]){
  cmd(late,0,'jump',{idx:late.steps.findIndex(s=>s.id===phase)});
  cmd(late,0,'start');late.elapsed=time;
  const [i,j]=late.data.l.edges;
  late.humans.get(i).p=[-spacing,0];late.humans.get(j).p=[spacing,0];
- late.advance(.01);assert.equal(late.state,expected);
- if(expected==='fail')assert.ok(late.failure.brokenChains.length);
+ late.advance(.01);assert.ok(late.active);
+ assert.equal(late.misses.length,expected==='fail'?1:0);
+ if(expected==='fail')assert.ok(late.misses[0].brokenChains.length);
  if(phase==='dance'&&time<2)assert.equal(chainPhase(late.step,late.elapsed),'released');
 }
 // Move all seven players to center immediately. While the lines are still
@@ -125,10 +132,10 @@ for(const shape of ['0','1','2']){
  r.advance(1);
  assert.equal(chainPhase(r.step,r.elapsed),'released');
  assert.deepEqual(r.poses()[4],[0,0]);
- assert.ok(r.active&&!r.failure);
+ assert.ok(r.active&&!r.misses.length);
  for(let n=0;n<4;n++)r.advance(1);
  assert.equal(r.step.id,'akh1');
- assert.ok(r.active&&!r.failure);
+ assert.ok(r.active&&!r.misses.length);
 }
 console.log('Darklit range checks end on Dark Water. NPC movement, shared failures, checkpoints and retries passed.');
 
@@ -140,14 +147,14 @@ for(const shape of ['0','1','2']){
  const set=(i,x,y)=>{r.humans.get(i).p=[x,y]};
  set(a,-20,0);set(b,-30,60);set(c,30,60);set(d,19,0);
  r.advance(.03);assert.equal(r.state,'run');
- r.advance(.03);assert.equal(r.state,'fail');
- assert.deepEqual(r.failure.brokenChains,[[d,a]]);
- assert.match(r.failure.error,/近すぎ/);
- cmd(r,0,'start');r.elapsed=7.12;
+ r.advance(.03);assert.ok(r.active);
+ assert.deepEqual(r.misses[0].brokenChains,[[d,a]]);
+ assert.match(r.misses[0].error,/近すぎ/);
+ cmd(r,0,'jump',{idx:r.idx,repeat:true});cmd(r,0,'start');r.lead=0;r.elapsed=7.12;
  set(a,-20,0);set(b,-30,60);set(c,30,60);set(d,20,0);
- r.advance(.07);assert.ok(r.active);
+ r.advance(.07);assert.ok(r.active&&!r.misses.length);
  cmd(r,d,'move',{dest:[0,0],seq:1});
- r.advance(.07);assert.deepEqual(r.failure.brokenChains,[[d,a]]);
+ r.advance(.07);assert.deepEqual(r.misses[0].brokenChains,[[d,a]]);
 }
 for(const rate of [.5,1.5]){
  const r=practice('song'),time=r.clock,layout=r.data;
@@ -180,10 +187,10 @@ for(const rate of [.5,1.5]){
  r.advance(3);assert.equal(r.state,'pause');assert.equal(r.elapsed,freeze);
  cmd(r,0,'countdown',{seconds:1});
  r.advance(1);assert.ok(r.active);assert.equal(r.elapsed,freeze);
- r.fail(0,'retry');const data=r.data;
+ r.miss(0,'retry');cmd(r,0,'pause');const data=r.data;
  cmd(r,0,'countdown',{seconds:3});
  assert.ok(cmd(r,3,'cancelCount',{pullId:r.pullId}));
- assert.equal(r.state,'fail');assert.equal(r.failure.error,'MT　retry');
+ assert.equal(r.state,'pause');assert.ok(r.misses.some(e=>e.error==='retry'));
  cmd(r,0,'countdown',{seconds:3});r.advance(3);assert.ok(r.active);assert.equal(r.data,data);
  cmd(r,0,'pause');cmd(r,0,'countdown',{seconds:5});r.leave(0);
  assert.equal(r.countdown,0);assert.equal(r.owner,1);
@@ -197,12 +204,13 @@ console.log('Minimum range, host controls, wall-clock countdown, guest cancellat
 // Red Ice and Red Wind may leave their side as soon as their head is taken.
 // Test a real moving player, a spectator's view, jumps, misses and retries.
 for(const phase of ['aero','head'])for(const sign of [-1,1]){
- const r=practice('crystal');
+ const r=practice('crystal',{purple:String(sign)});
  const idx=r.steps.findIndex(s=>s.id===phase);
  const jump=()=>{cmd(r,0,'jump',{idx});cmd(r,0,'start')};
  jump();
  const s=r.step,i=s.intercept.find(j=>Math.sign(s.aim[j][0])===sign);
- const other=s.intercept.find(j=>j!==i);
+ const other=s.intercept.find(j=>j!==i)??s.returnedWind;
+ assert.ok(i!=null&&other!=null&&other!==i);
  for(const j of r.roster)r.humans.get(j).p=s.pos[j].slice();
  const at=(time,side=sign)=>dragonAt(s,time/s.sec,side).point;
  const start=at(.4),finish=at(.45),marks=r.marks;
@@ -231,12 +239,125 @@ for(const phase of ['aero','head'])for(const sign of [-1,1]){
  for(const j of r.roster)r.humans.get(j).p=r.step.pos[j].slice();
  r.humans.get(i).p=[0,0];
  r.advance(1);r.advance(1);
- assert.equal(r.state,'fail');
- assert.match(r.failure.error,/竜頭/);
- cmd(r,0,'start');
+ assert.ok(r.active&&r.idx===idx+1);assert.equal(r.results[idx],'bad');
+ assert.ok(r.misses.some(e=>e.failedRole===i&&/竜頭/.test(e.error)));
+ jump();
  assert.ok(!r.marks.heads.size&&r.step.id===phase);
  const endpoint=at(s.sec);
  assert.equal(assess(s,offset(endpoint,sign*dragonReach,0),i,false),'');
  assert.match(assess(s,offset(endpoint,sign*(dragonReach+.01),0),i,false),/竜頭/);
 }
 console.log('Moving dragon noses, both assignments and sides, near misses, room views and retry reset passed.');
+
+// The Ice runner may overshoot the guide and finish beside the fragment.
+// Keep the actual Maelstrom hit and the other Ice player's stack requirement.
+for(const mode of ['crystal','all'])for(const purple of ['-1','1']){
+ const room=practice(mode,{purple});
+ const idx=room.steps.findIndex(s=>s.id==='holy');
+ for(const scenario of ['rim','beside','blast','stack']){
+  cmd(room,0,'jump',{idx,repeat:true});cmd(room,0,'start');
+  const {order,u}=room.data.c,runner=order[u===1?0:1],stackIce=order[u===1?1:0];
+  for(const i of room.roster)room.humans.get(i).p=room.step.pos[i].slice();
+  const at=room.step.catchPoint;
+  assert.ok(room.marks.takeHead(room.step,room.step.earlyWind,at,at,1.5,1.5));
+  room.humans.get(runner).p=scenario==='blast'?[0,-60]:scenario==='beside'?[13*u,-80]:[0,-98];
+  if(scenario==='stack')room.humans.get(stackIce).p=[0,-80];
+  room.elapsed=room.step.sec-.02;room.advance(.03);
+  if(scenario==='stack'){
+   assert.equal(room.step.id,'head');assert.equal(room.results[idx],'bad');assert.match(room.misses[0].error,/頭割り/);
+  }else{
+   assert.equal(room.step.id,'head');assert.equal(room.state,'run');
+   assert.equal(room.results[idx],scenario==='blast'?'hurt':'good');
+   if(scenario==='blast')assert.match(room.humans.get(runner).damage.source,/無色の砂時計/);
+  }
+ }
+}
+console.log('Red Ice runner, north rim, hourglass hit and Holy stack checks passed in both P4 modes.');
+
+// Exercise the two Wind routes using normal movement and actual rider vectors.
+for(const mode of ['crystal','all'])for(const purple of ['-1','1']){
+ const r=practice(mode,{purple}),idx=r.steps.findIndex(s=>s.id==='aero');
+ const begin=()=>{cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start')};
+ begin();
+ const [aero,holy,head]=r.steps.slice(idx,idx+3);
+ const early=aero.caster,late=holy.soloWind;
+ assert.equal(early,holy.earlyWind);
+ assert.deepEqual(holy.intercept,[early]);assert.deepEqual(head.intercept,[late]);
+ const launch=aero.pos.map(p=>p.slice());
+ launch[early][0]+=Number(purple);
+ launch[aero.riders[0]][0]-=Number(purple)*.25;
+ const miss=launch.map(p=>p.slice());
+ miss[aero.riders[1]]=miss[early];
+ assert.match(assess(aero,miss[early],early,false,1,[],miss),/青3人/);
+ const seq=r.roster.map(()=>0);
+ const move=(i,dest)=>cmd(r,i,'move',{dest,seq:++seq[i]});
+ for(const i of r.roster)move(i,launch[i]);
+ for(let j=0;j<80;j++)r.advance(.025);
+ assert.equal(r.step.id,'holy',JSON.stringify(r.misses));
+ for(const i of aero.riders){
+  const expected=aeroLanding(aero,i,launch[i],launch);
+  assert.ok(dist(expected,aero.land)>1);
+  assert.ok(dist(r.poses()[i],expected)<1e-6);
+ }
+ for(const i of r.roster)move(i,i===early?holy.catchPoint:i===holy.rush?[0,-98]:holy.pos[i]);
+ let first=false,second=false;
+ for(let j=0;j<120;j++){
+  r.advance(.025);
+  assert.ok(!r.marks.heads.has(late));
+  if(!first&&r.marks.heads.has(early)){
+   assert.equal(r.step.id,'holy');
+   first=true;move(early,holy.pos[early]);
+  }
+ }
+ assert.ok(first);assert.equal(r.step.id,'head',JSON.stringify(r.misses));
+ assert.ok(r.poses()[early][1]>60);
+ for(const i of r.roster)move(i,head.pos[i]);
+ for(let j=0;j<80;j++){
+  r.advance(.025);
+  if(!second&&r.marks.heads.has(late)){
+   assert.equal(r.step.id,'head');
+   second=true;move(late,holy.pos[late]);
+  }
+ }
+ assert.ok(second);assert.equal(r.step.id,'wave1',JSON.stringify(r.misses));
+ assert.deepEqual(r.results.slice(idx,idx+3),['good','good','good']);
+ // Waiting south without taking the group-side head must not pass.
+ cmd(r,0,'jump',{idx:idx+1,repeat:true});cmd(r,0,'start');
+ for(const i of r.roster)r.humans.get(i).p=holy.pos[i].slice();
+ for(let j=0;j<3;j++)r.advance(1);
+ assert.equal(r.step.id,'head');assert.equal(r.results[idx+1],'bad');assert.match(r.misses[0].error,/竜頭/);
+ cmd(r,0,'jump',{idx:idx+1,repeat:true});cmd(r,0,'start');assert.equal(r.marks.heads.size,0);assert.equal(r.misses.length,0);
+ const bot=new Encounter({mode,opts:{purple,effect:'solo'}});
+ assert.ok(bot.join(0,0));
+ cmd(bot,0,'jump',{idx:idx+1,repeat:true});cmd(bot,0,'start');
+ const st=bot.step;
+ assert.equal(st.soloWind,0);
+ bot.advance(1);bot.advance(.6);
+ assert.ok(bot.marks.heads.has(st.earlyWind));
+ assert.ok(!bot.marks.heads.has(st.soloWind));
+}
+console.log('Both Red Wind routes, three live landings, missing head, retry and NPC contact passed.');
+
+// Do not move or use actions. Every missed assignment, fall and LB must be
+// survivable, including simultaneous incidents and the final check.
+for(const mode of ['song','crystal','all','p5']){
+ const r=practice(mode);
+ cmd(r,0,'start');
+ for(let n=0;n<600&&r.active;n++)r.advance(.8);
+ assert.equal(r.state,'done',mode);
+ assert.equal(r.results.length,r.steps.length);
+ assert.ok(r.results.includes('bad'));
+ assert.ok(r.misses.length>1);
+ for(const e of r.misses)assert.equal(r.results[e.index],'bad');
+ if(mode==='p5'){
+  assert.ok(r.misses.some(e=>e.error.includes('LB3')));
+  assert.equal(r.results.at(-1),'bad');
+ }
+ if(mode==='all'||mode==='crystal'){
+  const falls=r.misses.filter(e=>e.error.includes('場外へ'));
+  assert.ok(falls.length>0);
+  assert.equal(new Set(falls.map(e=>e.failedRole)).size,falls.length);
+ }
+ cmd(r,0,'start');assert.ok(r.active);assert.deepEqual(r.misses,[]);assert.deepEqual(r.results,[]);
+}
+console.log('All four tabs finish after repeated mistakes, falls, missed LB and final-step failures.');

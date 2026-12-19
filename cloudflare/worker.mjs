@@ -116,7 +116,13 @@ export class PracticeRoom extends DurableObject{
    const links=Array(8).fill(null),poses=r.poses();
    for(const [ws,a] of r.players)links[a.role]=['cloud',this.members.get(ws).clock.rtt];
    this.dirty=false;
-   for(const ws of r.players.keys())this.send(ws,r.view(ws,now,poses,links));
+   // WebSockets deliver in order. Send new incidents once per member
+   // instead of replaying the entire pull in every movement snapshot.
+   for(const ws of r.players.keys()){
+    const c=this.members.get(ws);
+    this.send(ws,r.view(ws,now,poses,links,c.round===r.round?c.reported:0));
+    c.round=r.round;c.reported=r.misses.length;
+   }
    // During a countdown clients interpolate the display. Wake on zero.
    this.due=r.countdown?now+Math.min(250,Math.ceil(r.countdown*1000)):
      this.due<=now&&this.due>now-34?this.due+1000/30:now+1000/30;

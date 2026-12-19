@@ -1,7 +1,7 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=56';
+import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=57';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
-import {createMarkers,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=56';
+import {createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=57';
 import {approach,moveSpeed,createWalk,isWalkStep} from '../walk.js?v=55';
 import {freshCasts,remaining,cast,distanceBudget,skills} from '../actions.js?v=40';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
@@ -76,7 +76,7 @@ export class Encounter{
   Object.assign(this,{countdown:0,state:retry?'run':'ready',idx:at,elapsed:0,stageBase:0,beat:0,repeatPattern:!!repeat,
     lead:retry?0:s.tick===0?bladeCast:(at===0||s.id==='chain'||s.id==='clocks')?2:0,
     lbUsed:-1,results:retry?this.results.slice(0,at):[],streak:0,fullAttempt:false,
-    marks:createMarkers(this.data.c,leader),failure:null,stack:null,facing:retry?this.facing:null,guideSince:0});
+    marks:createMarkers(this.data.c,leader),misses:[],stack:null,facing:retry?this.facing:null,guideSince:0});
   if(s.id==='place'||s.returnIn)for(const i of this.marks.slots)this.marks.taken.add(i);
   if(s.lines&&!retry)faceParty(this.steps,s.round,null);
   this.start=roles.map((_,i)=>startPoint(s,i,this.steps[at-1]));
@@ -137,11 +137,6 @@ export class Encounter{
      this.state='pause';for(const p of this.players.values())p.dir=[0,0];return true;
     case 'start':
      if(this.active)return false;
-     if(this.state==='fail'){
-      const target=this.failure?.retry;
-      const at=target?this.steps.findIndex(x=>x.id===target):this.idx;
-      this.reset(at<0?this.idx:at,false,false,true);return true;
-     }
      if(this.state==='done')this.reset(0,true,true);
      if(this.state==='ready'){
       if(this.lead&&!this.repeatPattern)this.reset(this.idx,true,false);
@@ -174,6 +169,7 @@ export class Encounter{
   return this.start.map((p,i)=>{
    const a=this.humans.get(i);if(a)return a.p;
    if(this.walk)return this.walk.poses[i];
+   if(i===s.earlyWind)return windRunPose(s,p,t);
    if(s.id==='chain')return chainPose(p,s.pos[i],t);
    if(s.id==='dance')return approach(p,s.pos[i],moveSpeed*t);
    if(s.back)return mix(p,s.pos[i],wingProgress(t,1));
@@ -188,13 +184,10 @@ export class Encounter{
    return mix(p,s.pos[i],f*f*(3-2*f));
   });
  }
- fail(role,error,extra={}){
-  this.wipe({...extra,failedRole:role,failedPoint:this.humans.get(role)?.p??null,error:roles[role]+'　'+error,
-   cause:extra.cause||'パーティの位置を確認して、同じ配置でもう一度。'});
- }
- wipe(failure){
-  this.failure=failure;
-  this.state='fail';this.results[this.idx]='bad';this.streak=0;
+ miss(role,error,extra={}){
+  const info={...extra,failedRole:role,failedPoint:this.humans.get(role)?.p??null,error};
+  if(!rememberMiss(this.misses,this.idx,this.beat,this.elapsed,info))return;
+  this.results[this.idx]='bad';this.streak=0;
  }
  sample(){
   const s=this.step;
@@ -235,7 +228,7 @@ export class Encounter{
    for(const a of this.players.values()){
     if(a.flight){
      const f=wingFrame(a.flight,this.elapsed);this.beat=f.index;a.p=f.point;
-     if(f.fall){this.fail(a.role,(f.index+1)+'発目で場外へ',{retry:a.flight[0].blocked?'place':'return'});return}
+     if(f.fall)this.miss(a.role,(f.index+1)+'発目で場外へ');
     }else if(!s.knock?.includes(a.role)||this.elapsed>=.42){
      const before=a.p;
      moveActor(a,distanceBudget(movementSpeed(s),dt,a.casts,from,this.clock),s);
@@ -246,9 +239,10 @@ export class Encounter{
     }
    }
    if(preparing)continue;
-   if(chainPhase(s,this.elapsed)==='active'){
-    const broken=chainFailure(this.data.l,this.poses());
-    if(broken){this.wipe(broken);return}
+   if(s.earlyWind!=null&&!this.humans.has(s.earlyWind))this.marks.botWind(s,this.start,previousTime,this.elapsed);
+   if(chainPhase(s,this.elapsed)==='active'&&!this.misses.some(e=>e.brokenChains)){
+    const positions=this.poses(),broken=chainFailure(this.data.l,positions);
+    if(broken)this.miss(null,broken.error,{...broken,positions:positions.map(p=>p.slice())});
    }
    if(this.elapsed>=bladeSample(s)-1e-8)this.sample();
    if(this.elapsed>=this.deadline-1e-9)this.judge();
@@ -256,18 +250,19 @@ export class Encounter{
  }
  judge(){
   const s=this.step,group=this.poses();
-  if(s.lb&&this.lbUsed<0&&this.lbOwner>=0){this.fail(this.lbOwner,s.lb.job+'LB3が未発動');return}
+  if(s.lb&&this.lbUsed<0&&this.lbOwner>=0)this.miss(this.lbOwner,s.lb.job+'LB3が未発動');
   this.sample();
   if(!s.back){
    for(const a of this.players.values()){
     const check=resolve(wingCheck(s,this.beat),a.p,a.role,remaining(a.casts,'guard',this.clock)>0,this.beat,this.marks,a.damage,group,this.stack);
-    if(check.error){this.fail(a.role,check.error,check);return}
+    if(check.error)this.miss(a.role,check.error,check);
     if(check.hit)a.damage={...check.hit,index:this.idx};
    }
   }
   if((s.wave||s.kind==='tower'&&s.line!=null)&&!this.beat){this.beat=1;return}
   const hurt=[...this.players.values()].some(a=>a.damage?.index===this.idx);
-  this.results[this.idx]=hurt?'hurt':'good';this.streak=hurt?0:this.streak+1;
+  if(this.results[this.idx]!=='bad')this.results[this.idx]=hurt?'hurt':'good';
+  this.streak=this.results[this.idx]==='good'?this.streak+1:0;
   if(this.idx===this.steps.length-1){this.state='done';return}
   this.stageBase+=s.sec;
   this.idx++;
@@ -281,7 +276,7 @@ export class Encounter{
    faceParty(this.steps,next.round,null);
   }
   this.start=group.map(p=>p.slice());
-  if(next.knock)for(const i of next.knock)this.start[i]=next.land;
+  if(next.knock)for(const i of next.knock)this.start[i]=resumeLanding(s,i,group[i],group);
   if(next.back)this.start=next.back;
   this.walk=isWalkStep(next)?this.walk||this.beginWalk():null;
   this.beat=0;this.elapsed=0;this.stack=null;this.lbUsed=-1;this.guideSince=0;
@@ -289,7 +284,7 @@ export class Encounter{
    if(s.id==='place')a.back=a.p.slice();
    if(!(s.strips&&next.strips)&&!(s.kind==='tower'&&next.kind==='tower')&&!(s.wave&&next.wave))a.dest=null;
    if(next.initial)a.p=next.initial[a.role].slice();
-   if(next.knock?.includes(a.role))a.p=aeroLanding(s,a.role,a.p,group);
+   if(next.knock?.includes(a.role))a.p=this.start[a.role].slice();
    if(next.back){
     a.p=(a.back||next.back[a.role]).slice();
     a.flight=wingPath(a.p,this.data.c,remaining(a.casts,'guard',this.stageBase));
@@ -297,12 +292,12 @@ export class Encounter{
    }else a.flight=null;
   }
  }
- view(id,at,poses,links){
+ view(id,at,poses,links,reported=0){
   const a=this.players.get(id);
   return {type:'view',at,links,round:this.round,mode:this.mode,fullAttempt:this.fullAttempt,jobs:this.jobs,
    idx:this.idx,lbUsed:this.lbUsed,facing:this.facing,soloMark:this.step.soloMark,elapsed:this.elapsed,beat:this.beat,
    rate:this.rate,lead:this.lead,countdown:this.countdown,pullId:this.pullId,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
-   roster:this.roster,taken:[...this.marks.taken],heads:this.step.intercept?[...this.marks.heads]:undefined,failure:this.failure,repeatPattern:this.repeatPattern,
+   roster:this.roster,taken:[...this.marks.taken],heads:this.step.intercept?[...this.marks.heads]:undefined,misses:this.misses.length>reported?this.misses.slice(reported):undefined,repeatPattern:this.repeatPattern,
    downs:[...this.players.values()].filter(p=>p.damage).map(p=>p.role),
    me:a.role,guard:remaining(a.casts,'guard',this.clock)>0,casts:a.casts,damage:a.damage,
    returnPoint:a.back,flight:a.flight,dest:a.dest,ack:a.ack,dir:a.dir,data:this.data,owner:this.owner===id};

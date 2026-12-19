@@ -12,7 +12,7 @@ export function effects(id,{l,c},i,beat=0,cleared=false){
   const k=c.order.indexOf(i),spell=spells[k],blue=k>=4;
   const live=[];
   const lastSpell=spell==='water'?'clocks':spell==='holy'?'holy':'aero';
-  const lastMark=blue?'return':k<2?'aero':'head';
+  const lastMark=blue?'return':k<2?'aero':k===(c.u===1?2:3)?'holy':'head';
   if(phase<=phases.indexOf(lastSpell))live.push(spell);
   if(!(blue&&cleared)&&phase<=phases.indexOf(lastMark))live.push(blue?'fang':'claw');
   live.push('rewind');

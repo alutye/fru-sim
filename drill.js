@@ -1,6 +1,6 @@
 import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=47';
 import {guardName,defaultJobs} from './jobs.js?v=35';
-import {bindTimers} from './effects.js?v=14';
+import {bindTimers} from './effects.js?v=57';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
 // FRU: arena radius 20m. All eight waymarks lie on a 10m circle.
@@ -164,6 +164,15 @@ function bindCrystalSteps(list,u){
    s.orbit={start,spawn,ice,wind};
    start+=s.sec;
  }
+ // The group-side Wind takes the shrinking head between Aero and the
+ // unlinked blasts. The solo Wind stays south until those blasts finish.
+ const side=Math.sign(holy.pos[holy.earlyWind][0]);
+ holy.catchPoint=dragonAt(holy,.5,side).point;
+}
+// The NPC and demonstration turn at the nose, without waiting there.
+export function windRunPose(s,from,elapsed){
+ const turn=along(s.catchPoint,from,10),q=Math.min(1,elapsed/s.sec);
+ return q<.5?mix(from,turn,2*q):mix(turn,s.pos[s.earlyWind],2*q-1);
 }
 export function dragonAt(s,q,side){
  if(!s.orbit)return null;
@@ -183,9 +192,15 @@ const along=(from,to,length)=>mix(from,to,length/Math.max(dist(from,to),1e-6));
 // Practice distance chosen to reach the opposite Holy group from the petal.
 const push=(red,blue)=>along(blue,red,-158);
 export function aeroLanding(s,i,p,group){
- const red=i===s.caster?p:s.aim[s.caster];
+ const red=i===s.caster?p:group?.[s.caster]??s.aim[s.caster];
  const blue=s.riders.includes(i)?p:s.launch;
  return push(red,blue);
+}
+// The check still uses the full vector. Recover an invalid landing inside
+// the rim so the next mechanic remains playable and poses stay on the board.
+export function resumeLanding(s,i,p,group){
+ const point=aeroLanding(s,i,p,group);
+ return Math.hypot(...point)>arenaRadius?along([0,0],point,arenaRadius-2):point;
 }
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -366,11 +381,12 @@ export function build(mode,caseData,method){
    const eruption=[65*u,-65],waterStack=[-66*u,61];
    const pos0=[orbs[3],orbs[0],[-68,66],[68,66],eruption,[-63*u,69],[-63*u,57],[-74*u,56]];
    const west=petalTip(-1),east=petalTip(1);
-   const caster=order[u===1?2:3],riders=order.slice(5);
+   const caster=order[u===1?2:3],soloWind=order[u===1?3:2],riders=order.slice(5);
    const origin=u===1?west:east;
    const launch=along(origin,eruption,16),land=push(origin,launch),holy=[62*u,-51];
    const pos1=[orbs[3],orbs[0],west,east,eruption,launch,launch,launch];
    const set0=all(spread(order,pos0)),set1=all(spread(order,pos1));
+   const rush=order.find(i=>ice(i)&&!waiting(i));
    const hgroup=[order[6],order[4],order[5],order[7],order[u===1?1:0]];
    const ht=stack(hgroup,holy,7);
    const firstHint=i=>ice(i)?'赤氷は'+ew(side(i))+'の'+(side(i)===1?'B':'D')+'から外へ約2m。北から回る竜頭を正面で受ける。':
@@ -381,18 +397,20 @@ export function build(mode,caseData,method){
    // Water 12, Aero 14, Holy 17. The dragons finish before the first stripe.
    add('clocks','時間結晶・初期配置',12,set0,firstHint,i=>ice(i)?8:12,{aim:all(i=>k(i)>4?waterStack:set0[i])});
    add('aero','エアロガ・ブリザガ',2,set1,i=>ice(i)?(waiting(i)?'自分側の北にエラプあり。竜頭に当たったらホーリーへ。':'自分側の北にエラプなし。竜頭に当たったらすぐ北へ。'):
-    wind(i)?'黄線の範囲が消えたら'+(side(i)<0?'7':'5')+'時の外周へ。ラグビーボール模様の先端で'+(i===caster?'青3人が飛ぶまで止まる。':'一人で受ける。'):
+    wind(i)?'黄線の範囲が消えたら'+(side(i)<0?'7':'5')+'時の外周へ。ラグビーボール模様の先端で'+(i===caster?'青3人が飛ぶまで止まる。飛ばしたらすぐ竜頭へ。':'一人で受ける。発動後は南へ退避。'):
     k(i)===4?'外周にエラプを捨てる。欠片から離れ、飛んでくる3人を待つ。':'黄線の範囲が消えたら'+(u===1?'7':'5')+'時の赤風の少し内側へ。赤風と北'+ew(u)+'のエラプを結ぶ直線上に重なる。',
     i=>wind(i)||riders.includes(i)?5:ice(i)?dragonReach:10,
     {caster,riders,winds:order.slice(2,4),land,launch,intercept:order.slice(0,2),eruption});
-   const pre=all(i=>wind(i)?[13*side(i),83]:ice(i)&&!waiting(i)?[-8*u,-80]:ht(i));
-   add('holy','ホーリー・砂時計',3,pre,i=>wind(i)?'エアロガ後は南寄りに退避。無色の砂時計が消えるのを待つ。':
-     ice(i)&&!waiting(i)?'爆走。竜頭に当たったら北の欠片の手前まで走り抜ける。':'北'+ew(u)+'でホーリー頭割り。欠片に当たらないよう少し南へ。',14,
-    {aim:all(i=>hgroup.includes(i)?holy:pre[i]),knock:riders,land,holy});
+   const pre=all(i=>wind(i)?[12*side(i),86]:i===rush?[0,-86]:ht(i));
+   add('holy','ホーリー・砂時計',3,pre,i=>i===caster?'青3人を飛ばしたらすぐに自分側の竜頭を取り、南へ戻る。':
+     i===soloWind?'エアロガ後は南寄りに退避。無色の砂時計が消えるのを待つ。':
+     i===rush?'爆走。北の外周へ走り、無色の砂時計を避ける。':'北'+ew(u)+'でホーリー頭割り。欠片に当たらないよう少し南へ。',14,
+    {aim:all(i=>hgroup.includes(i)?holy:pre[i]),knock:riders,land,holy,rush,earlyWind:caster,soloWind,intercept:[caster]});
    const north=stack(hgroup,[u*4,-80],7);
-   const avoid=all(i=>wind(i)?orbs[side(i)>0?1:2]:hgroup.includes(i)?north(i):[-u*9,-80]);
-   add('head','竜頭処理',2,avoid,i=>wind(i)?'無色の着弾後、南'+ew(side(i))+'の'+(side(i)>0?'2':'3')+'の外側で小さい竜頭の鼻先に当たる。':'北の欠片側へ寄り、紫の砂時計から離れる。東西の大波の向きを確認。',i=>wind(i)?dragonReach:16,
-    {aim:all(i=>wind(i)?avoid[i]:[0,-80]),intercept:order.slice(2,4)});
+   const avoid=all(i=>i===caster?pre[i]:i===soloWind?orbs[side(i)>0?1:2]:hgroup.includes(i)?north(i):[-u*9,-80]);
+   add('head','竜頭処理',2,avoid,i=>i===caster?'南で待機。反対側の竜頭に近づかない。':
+     i===soloWind?'無色の着弾後、南'+ew(side(i))+'の'+(side(i)>0?'2':'3')+'の外側で小さい竜頭の鼻先に当たる。':'北の欠片側へ寄り、紫の砂時計から離れる。東西の大波の向きを確認。',i=>i===soloWind?dragonReach:16,
+    {aim:all(i=>wind(i)?avoid[i]:[0,-80]),returnedWind:caster,intercept:[soloWind]});
    const safeSide=(i,lead)=>[lead,wind(i)?84:-86];
    const lane=(i,v)=>{
      const group=wind(i)?order.slice(2,4):[...order.slice(0,2),...order.slice(4)];
@@ -481,13 +499,22 @@ function formationError(s,p,i,group,headTaken){
    const positions=(group||s.pos).slice();positions[i]=p;
    return takerError(positions,s.taker);
  }
+ if(s.earlyWind===i){
+   if(!headTaken)return '竜頭の鼻先に届いていません';
+   return p[1]>0?'':'南側へ移動';
+ }
+ if(s.soloWind===i||s.returnedWind===i)return p[1]>0?'':'南側へ移動';
  if(s.intercept?.includes(i))return headTaken||near(dragonReach)?'':'竜頭の鼻先に届いていません';
  if(s.id==='aero'&&(i===s.caster||s.riders.includes(i))){
-   const red=i===s.caster?p:group?.[s.caster]??s.aim[s.caster],blue=i===s.caster?s.launch:p;
-   const landing=aeroLanding(s,i,p,group);
-   if(dist(red,blue)>aeroRadius||Math.hypot(...red)<=Math.hypot(...blue))return '赤風の少し内側で青3人が重なる';
-   if(Math.hypot(...landing)>arenaRadius)return 'エアロガの着地点が場外です';
-   if(landing[0]*s.eruption[0]<=0||landing[1]>=0)return '対角に飛ぶように赤風と並ぶ';
+   const red=i===s.caster?p:group?.[s.caster]??s.aim[s.caster];
+   // Check each actual launch vector, including riders controlled by NPCs.
+   for(const rider of i===s.caster?s.riders:[i]){
+     const blue=i===rider?p:group?.[rider]??s.launch;
+     if(dist(red,blue)>aeroRadius||Math.hypot(...red)<=Math.hypot(...blue))return '赤風の少し内側で青3人が重なる';
+     const landing=push(red,blue);
+     if(Math.hypot(...landing)>arenaRadius)return 'エアロガの着地点が場外です';
+     if(landing[0]*s.eruption[0]<=0||landing[1]>=0)return '対角に飛ぶように赤風と並ぶ';
+   }
    return '';
  }
  if(s.id==='return')return '';
@@ -506,6 +533,9 @@ function formationError(s,p,i,group,headTaken){
    if(!sameSide)return '東西の担当が逆です';
    return (Math.abs(aim[1])<1?Math.abs(p[1])<25:sameRow&&Math.abs(p[1])>26)?'':'初期配置の南北を確認';
  }
+ // The runner has already resolved Blizzard. The fragment is safe to
+ // stand near. The unlinked hourglasses still resolve through areaHits.
+ if(s.id==='holy'&&i===s.rush)return p[1]<0?'':'北側へ移動';
  if(s.id==='holy'&&aim===s.holy)return near(holyRadius)?'':'ホーリーの頭割りへ';
  if(s.id==='head')return p[1]<-40?'':'北側へ移動';
  if(s.id==='dance'){

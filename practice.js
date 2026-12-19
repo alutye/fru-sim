@@ -1,4 +1,4 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach} from './drill.js?v=56';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach,windRunPose} from './drill.js?v=57';
 
 // Closest distance in relative motion. Both player and nose move between
 // samples, so neither endpoint alone is enough to detect a crossing.
@@ -24,6 +24,11 @@ export function createMarkers(c,me){
    heads.add(i);
    return true;
  }
+ function botWind(s,starts,t0,t1){
+   const i=s.earlyWind;
+   if(i==null||heads.has(i))return false;
+   return takeHead(s,i,windRunPose(s,starts[i],t0),windRunPose(s,starts[i],t1),t0,t1);
+ }
  function collect(id,i,p,from=p){
    const n=slots.indexOf(i);
    if(n<0||taken.has(i)||!orbVisible(id,n))return false;
@@ -31,10 +36,21 @@ export function createMarkers(c,me){
    taken.add(i);
    return true;
  }
- return {blue,slots,taken,collect,heads,takeHead};
+ return {blue,slots,taken,collect,heads,takeHead,botWind};
 }
 export const marking=id=>['clocks','aero','holy','head','wave1','cross1','wave2','place','take2','return'].includes(id);
 export const orbVisible=(id,n)=>['holy','head'].includes(id)?n===0||n===3:['wave1','cross1','wave2','place','take2','return'].includes(id);
+
+// Keep the first observation of a continuous failure. A tether is checked
+// over several checkpoints, and a fall is visible across multiple frames.
+export function rememberMiss(log,index,beat,elapsed,info){
+ const repeated=info.brokenChains?log.some(e=>e.brokenChains):
+   log.some(e=>e.index===index&&e.beat===beat&&e.failedRole===info.failedRole&&e.error===info.error);
+ if(repeated)return null;
+ const event={...info,index,beat,elapsed,failedPoint:info.failedPoint?.slice()??null};
+ log.push(event);
+ return event;
+}
 
 export function resolve(s,p,i,guard,beat,marks,damage,group,stackParty){
  // The stored point is independent of when the blue player cleanses.
@@ -51,6 +67,7 @@ export function resolve(s,p,i,guard,beat,marks,damage,group,stackParty){
    const wrong=assess(s,stack?stack[i]:p,i,guard,beat,[],stack||group);
    if(wrong)return {error:wrong};
  }
+ if(i===s.earlyWind&&!marks?.heads?.has(i))return {error:'竜頭の鼻先に届いていません'};
  const hits=areaHits(s,p,i,beat,group);
  if(hits.length>1)return {error:hits.length+'枚同時に被弾',cause:hits.join(' ＋ ')};
  if(hits.length&&damage)return {error:'ダメ低中に再被弾',cause:hits[0]};
