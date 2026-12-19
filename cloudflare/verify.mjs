@@ -62,3 +62,46 @@ for(const method of ['nukemaru','idyll','fixed'])for(const wing of [1,-1]){
  check('p5',x=>x.lb?.job==='近接',()=>false,opts,method);
 }
 console.log('Headless P4/P5, all 8 roles, controls, host migration, route variants, wings and LB passed.');
+
+// Deliberately stretch a real tether across the 7s boundary on a guest.
+// A room must stop between snapshots and retry the same layout.
+for(const shape of ['0','1','2']){
+ const r=practice('song',{shape});
+ cmd(r,0,'start');
+ const edges=r.data.l.edges.slice(),[a,b,c,d]=edges;
+ const place=(i,p)=>{r.humans.get(i).p=p};
+ r.lead=0;r.elapsed=6.98;
+ place(a,[-66,0]);place(b,[0,-30]);place(c,[0,30]);place(d,[66,0]);
+ r.advance(.01);assert.equal(r.state,'run');
+ r.advance(.05);assert.equal(r.state,'fail');
+ assert.ok(Math.abs(r.elapsed-7)<1e-8);
+ assert.deepEqual(r.failure.brokenChains,[[d,a]]);
+ for(const id of r.players.keys())assert.deepEqual(r.view(id,0,r.poses(),[]).failure,r.failure);
+ cmd(r,0,'start');
+ assert.ok(r.active);assert.equal(r.failure,null);assert.deepEqual(r.data.l.edges,edges);
+ r.elapsed=7.1;
+ for(const i of r.roster)place(i,r.step.pos[i].slice());
+ const moving=r.data.l.towers[2];
+ cmd(r,moving,'move',{seq:1,dest:[-7,98]});
+ r.advance(1);
+ assert.equal(r.state,'fail');
+ assert.ok(r.elapsed<r.deadline&&r.failure.brokenChains.some(pair=>pair.includes(moving)));
+}
+// The NPC end is evaluated at its current position. Practice jumps get the
+// clock of the selected checkpoint, including the last part of Somber Dance.
+const solo=new Encounter({mode:'song',opts:{line:'yes',shape:'0'}});
+solo.join('lead',4);
+cmd(solo,'lead','start');
+solo.lead=0;solo.elapsed=7.5;
+solo.humans.get(4).p=[0,98];
+solo.advance(.02);assert.equal(solo.state,'fail');
+assert.ok(solo.failure.brokenChains.every(pair=>pair.includes(4)));
+const late=practice('all');
+for(const [phase,time,expected] of [['take',.2,'fail'],['water',.2,'fail'],['dance',.2,'fail'],['dance',4.01,'run']]){
+ cmd(late,0,'jump',{idx:late.steps.findIndex(s=>s.id===phase)});
+ cmd(late,0,'start');late.elapsed=time;
+ const [i,j]=late.data.l.edges;
+ late.humans.get(i).p=[-90,0];late.humans.get(j).p=[90,0];
+ late.advance(.01);assert.equal(late.state,expected);
+}
+console.log('Darklit live range checks, NPCs, shared failures, checkpoint timing and retries passed.');

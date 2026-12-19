@@ -1,5 +1,5 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=47';
+import {chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,aeroLanding,startPoint,wingTiming} from '../drill.js?v=51';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
 import {createMarkers,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=47';
 import {approach,createWalk,isWalkStep} from '../walk.js?v=30';
@@ -174,8 +174,11 @@ export class Encounter{
   });
  }
  fail(role,error,extra={}){
-  this.failure={...extra,failedRole:role,failedPoint:this.humans.get(role)?.p??null,error:roles[role]+'　'+error,
-   cause:extra.cause||'パーティの位置を確認して、同じ配置でもう一度。'};
+  this.wipe({...extra,failedRole:role,failedPoint:this.humans.get(role)?.p??null,error:roles[role]+'　'+error,
+   cause:extra.cause||'パーティの位置を確認して、同じ配置でもう一度。'});
+ }
+ wipe(failure){
+  this.failure=failure;
   this.state='fail';this.results[this.idx]='bad';this.streak=0;
  }
  sample(){
@@ -194,7 +197,7 @@ export class Encounter{
    const remainingTime=this.lead||this.deadline-this.elapsed;
    if(remainingTime<=1e-9){this.judge();continue}
    const untilSample=bladeSample(s)-this.elapsed;
-   const dt=Math.min(budget,.05,remainingTime,!this.lead&&untilSample>1e-8?untilSample:Infinity);
+   const dt=Math.min(budget,.05,remainingTime,this.lead?Infinity:untilChain(s,this.elapsed),!this.lead&&untilSample>1e-8?untilSample:Infinity);
    const from=this.clock,preparing=this.lead>0;
    if(preparing)this.lead=this.lead-dt<1e-9?0:this.lead-dt;
    else this.elapsed+=dt;
@@ -212,6 +215,10 @@ export class Encounter{
     }
    }
    if(preparing)continue;
+   if(chainPhase(s,this.elapsed)==='active'){
+    const broken=chainFailure(this.data.l,this.poses());
+    if(broken){this.wipe(broken);return}
+   }
    if(this.elapsed>=bladeSample(s)-1e-8)this.sample();
    if(this.elapsed>=this.deadline-1e-9)this.judge();
   }

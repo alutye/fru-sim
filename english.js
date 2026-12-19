@@ -517,6 +517,8 @@ HP・MPは表示例です|Sample HP and MP
 残る帯を避け、ボスの左右で4人ずつ頭割り|Dodge the remaining lines and form two light parties beside the boss.
 外周の帯に注意して次の攻撃に備えます|Watch for lines at the edge.
 塔の順番と光った翼を確認|Read the tower order and glowing wing.
+鎖が切れました|Tether snapped
+線でつながった相手とは{}m以内を保ってください|Stay within {1}m of each tether partner.
 扇と線を分けます|Keep the cone away from the tether.
 左右の直線で頭割り|Stack in the two lanes.
 先頭の順番に注意|Check who goes first.

@@ -1,10 +1,10 @@
 import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=50';
 import {displayTime,publishAt} from './net-sync.js?v=48';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=49';
+import {installLanguage,isEnglish,localized} from './english.js?v=51';
 import {createRecords} from './records.js?v=46';
 import {showReport} from './report.js?v=46';
-import {englishHelp} from './help-en.js?v=49';
+import {englishHelp} from './help-en.js?v=51';
 import {enemyCasts} from './enemy-casts.js?v=47';
 import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
@@ -14,9 +14,9 @@ import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=47';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
-import {roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=47';
+import {chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,aeroLanding,akhMorn,waymarks} from './drill.js?v=51';
 import {effects,names,secondsLeft,canProtect} from './effects.js?v=14';
-import {resize,render,setJobIcons} from './draw.js?v=47';
+import {resize,render,setJobIcons} from './draw.js?v=51';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
 import {createMarkers,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=47';
 import {isWalkStep,createWalk,approach} from './walk.js?v=30';
@@ -209,7 +209,7 @@ function showStreak(){
 function logMistake(reason,fatal,point=live,owner=me,index=idx,detail=''){
  if(!realMode||demo)return;
  const stage=steps[index]??s;
- const role=roles[owner]||roles[me];
+ const role=Array.isArray(owner)?owner.map(i=>roles[i]).join('・'):roles[owner]||roles[me];
  const located=Array.isArray(point)&&point.length===2&&point.every(Number.isFinite);
  records.record({index,label:stage.label,round:stage.round,role,fatal,
    reason:String(reason).slice(0,240),detail:String(detail).slice(0,240),located,point:located?[...point]:[0,0]});
@@ -218,6 +218,12 @@ function logMistake(reason,fatal,point=live,owner=me,index=idx,detail=''){
 function logFailure(info){
  if(!info)return;
  const detail=info.cause==='パーティの位置を確認して、同じ配置でもう一度。'?'':info.cause;
+ if(info.brokenChains){
+   const linked=[...new Set(info.brokenChains.flat())];
+   const point=linked.includes(me)?live:null;
+   logMistake(info.error,true,point,linked,idx,detail);
+   return;
+ }
  const owner=info.failedRole??(visitor()?roster[0]:me);
  const seat=Number.isInteger(owner)?owner:me;
  logMistake(info.error,true,info.failedPoint??(seat===me?live:null),seat,idx,detail);
@@ -732,8 +738,17 @@ function fail(reason){
  logFailure(reason);
  failure=reason;state='fail';results[idx]='bad';streak=0;resetMotion();ping(164,.34);update();
 }
+// Solo and the room host use the same live NPC positions as the board.
+function checkChains(){
+ if(demo||lead||state!=='run'||chainPhase(s,elapsed)!=='active')return false;
+ const poses=botStart.map((p,i)=>botPose(p,i,elapsed/s.sec));
+ const broken=chainFailure(data.l,poses);
+ if(!broken)return false;
+ fail(broken);
+ return true;
+}
 function judge(){
- if(state!=='run')return;
+ if(state!=='run'||checkChains())return;
  if(s.lb&&lbUsed<0&&lbWho()>=0){
    fail({failedRole:lbWho(),failedPoint:null,error:s.lb.job+'LB3が未発動',cause:roles[lbWho()]+' がゲージの点灯中にホットバー中央のLB3ボタンか設定したキーで発動します。'});return;
  }
@@ -946,6 +961,7 @@ function advanceSegment(dt){
    else if(demo){live=tween(origin,s.aim[me],elapsed/s.sec,me);}
    else{if(flyFrom){live=flyTo;flyFrom=null}movement(dt)}
    if(state==='run')moveGuests(dt);
+   if(checkChains())return;
    if(rate&&elapsed>=bladeSample(s)-1e-8)sampleBlade();
    pickUp(before);
    if(towerCue(s,elapsed)!==oldCue)update();else clockText();
@@ -976,7 +992,7 @@ function frame(now){
    const deadline=lead||(rate&&Number.isFinite(toSample)&&toSample>1e-8?toSample:0)||((rate||flight)&&!awaitingParty?hitAt()-elapsed:Infinity);
    // Switching from manual while parked on a hit resolves that beat once.
    if(deadline<=0){judge();continue}
-   const dt=Math.min(budget,.1,deadline);
+   const dt=Math.min(budget,.1,deadline,lead?Infinity:untilChain(s,elapsed)/(rate?1:2));
    advanceSegment(dt);
    budget-=dt;
  }
@@ -987,7 +1003,7 @@ function frame(now){
   const target=state!=='done'&&!flight;
   const show=target&&(guide||demo);
   const inside=positionOK(poses);
-  render({realMode,camera:camera.begin(live),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show,inside});
+  render({realMode,camera:camera.begin(live),preparing:!!lead,s,me,data,steps,idx,poses,dest,q,beat,time:now,guard,marks,damage,flight,returnPoint,target,miss:state==='fail',brokenChains:failure?.brokenChains,show,inside});
   lastRender=now;
  }
  requestAnimationFrame(frame)
@@ -999,7 +1015,7 @@ function moveTo(e){
  stopMouse();
  if(visitor()){if(state==='run')input({type:'move',dest:bounded(p)});return}
  if(state==='ready')action();
- if(rate)dest=bounded(p);else{live=bounded(p);dest=null;pickUp(live)}
+ if(rate)dest=bounded(p);else{live=bounded(p);dest=null;pickUp(live);checkChains()}
 }
 camera.controls(moveTo,runMouse);
 document.addEventListener('keydown',e=>{
@@ -1204,6 +1220,7 @@ $('#help').onclick=()=>{
  <p>テイカーは攻略図を参考に、練習用に半径6mで判定します。オレンジの破線は着弾予定の円、北の赤い破線は欠片を巻き込む危険がある範囲です。自分が狙われた場合も考えて全員と距離を取ります。</p>
  <p>北は H1・H2・MT・ST、南は D1・D2・D3・D4。中央の2人が少し外側に出るように並びます。足元の金の鎖が線付きの目印です。</p>
  <p><strong>DPSの左右の決め方</strong>　線あり2人と線なし2人に分け、それぞれ番号の小さい方を西、大きい方を東とします。例えばD1・D2に線が付いたら、線ありは西がD1、東がD2。扇を誘導する線なしは西がD3、東がD4です。D3・D4に線が付いたときも、D2が東、D3が西の担当になります。</p>
+ <p><strong>鎖の距離</strong>　線が付いてから7秒後に判定が始まり、14秒間続きます。ウォタガ後も金の線が消えるまで、つながった相手2人とそれぞれ26m以内を保ちます。移動ガイド中は24mから線がオレンジに変わります。26mは攻略資料をもとにした目安で、この練習では伸ばしすぎだけを判定します。</p>
  <p><strong>塔の決め方</strong>　金の線をリボン型にします。リボンならそのまま、四角なら線付きタンクと東の線付きDPS、砂時計なら線付きタンクと西の線付きDPSが入れ替わります。移動ガイドはこの調整とウォタガの交代を反映した最終位置です。途中でD2とD3が互いの初期位置を踏む必要はありません。</p>
  <p>${statusImages(['water'])} はウォタガ。盤面では対象者2人に向かって、4方向から金色の矢印が集まります。ウィングでは片翼が光った側を避け、反対側で頭割りします。塔の着弾前に南北のウォタガを確認します。2人とも北か南なら、線なしの水持ちが同じ列の扇担当と南北を交代します。宵闇の舞踏技はボスから最も遠い人、続いて最も近い人が対象です。この練習では誘導タンクが東か西の外周で無敵を使って2回受ける配置を取ります。もう一人のタンクを含む7人は中央で待機します。</p>
  <p><strong>アク・モーン</strong>　1回目は宵闇を誘導した側のB（東）かD（西）のマーカー上でMTが単独受けし、残り7人は中央で頭割りします。2回目はSTがノックバック後の着地点に近いマーカーと中央の中間で単独受けし、残り7人は反対側のマーカーと中央の中間で頭割りします。続くモーン・アファーでは中央に8人で集合します。</p>
@@ -1520,7 +1537,7 @@ function drawGuest(now){
  }
  const target=state!=='done'&&!flight;
  render({realMode,camera:camera.begin(visual[me]),preparing:!!lead,s,me,data,steps,idx,poses:visual,dest,q:elapsed/s.sec,beat,time:now,
-   guard,marks,damage,flight,returnPoint,target,miss:state==='fail',show:target&&guide,
+   guard,marks,damage,flight,returnPoint,target,miss:state==='fail',brokenChains:failure?.brokenChains,show:target&&guide,
    inside:positionOK(visual)});
 }
 function dropped(key){
@@ -1662,7 +1679,7 @@ function openLobby(){
  $('#exitRoom').onclick=()=>leaveRoom();
  $('#toBoard').onclick=()=>dialog.close();
  $('#copyInvite').onclick=async()=>{
-   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=50':'?v=50')+'#room='+net.room;
+   const link=location.origin+location.pathname+(mode==='p5'?'?phase=5&v=51':'?v=51')+'#room='+net.room;
    try{await navigator.clipboard.writeText(link);if($('#copyInvite'))$('#copyInvite').textContent='コピーしました'}
    catch{if($('#roomStatus'))$('#roomStatus').textContent=link}
  };

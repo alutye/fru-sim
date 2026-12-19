@@ -1,11 +1,11 @@
-import {localized} from './english.js?v=47';
+import {localized} from './english.js?v=51';
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=43';
 import {fixedWindow,guideYaw,towerAim} from './p5.js?v=47';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=47';
 import {marking,orbVisible,wingIndex} from './practice.js?v=47';
-import {roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=47';
+import {chainLinks,chainLimit,chainPhase,roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=51';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -384,7 +384,27 @@ function drawAero(s,me,q,poses,show,realMode){
  circle(end,1.15,color);
  g.restore();
 }
-function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint,realMode}){
+function drawChains(phase,l,poses,show,broken){
+ for(const {a,b,length} of chainLinks(l,poses)){
+  const p=poses[a],end=poses[b];
+  const cut=broken?.some(([i,j])=>i===a&&j===b);
+  const warn=show&&phase==='active'&&length>=chainLimit-2;
+  const color=cut?'#ff3450':warn?'#ff7829':'#f9ca6b';
+  const parts=cut?[[p,mix(p,end,.45)],[mix(p,end,.55),end]]:[[p,end]];
+  glow(color,2);
+  for(const [u,v] of parts)line(u,v,color,cut?2:warn?1.5:1.08);
+  unglow();
+  for(const [u,v] of parts)line(u,v,cut?'#ffd4d9':'#fff7ca',.39);
+ }
+ // Draw the break marks last, above any intact lines crossing the same point.
+ if(broken)for(const [a,b] of broken){
+   const [x,y]=mix(poses[a],poses[b],.5);
+   circle([x,y],4.2,'#650e24','#ff6374',.65);
+   line([x-1.8,y-1.8],[x+1.8,y+1.8],'#fff',.9);
+   line([x+1.8,y-1.8],[x-1.8,y+1.8],'#fff',.9);
+ }
+}
+function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint,realMode,brokenChains}){
  const {l,c}=data,{u,x,n}=c;
  const id=s.id,zero=[0,0],past=steps[idx-1],a='#fc9865',blue='#59ccff',lit='#f7db8e';
  if(id==='open'||id==='bait'&&!realMode){
@@ -407,10 +427,8 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    if(!realMode)for(let id of l.water)ring(s.aim[id],waterRadius,blue);
  }
  if(id==='dance'&&!realMode)ring(danceTarget(s,poses[s.baitTank]),18,a);
- if(['chain','take','water'].includes(id)){
-   const p=l.edges.map(i=>poses[i]);
-   glow('#ffb735',2);poly(p,null,'#f9ca6b',1.08);unglow();poly(p,null,'#fff7ca',.39)
- }
+ const phase=chainPhase(s,q*s.sec);
+ if(phase)drawChains(phase,l,poses,show,brokenChains);
  if(!realMode&&(s.soloMark||id.startsWith('afah'))){
    for(const pt of s.stackCenters??[zero]){
     ring(pt,shareRadius,lit);circle(pt,shareRadius-(q*4%1)*15,null,lit+'a9',.5)

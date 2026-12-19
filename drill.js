@@ -33,6 +33,42 @@ export const coneHalfAngle=Math.PI/6;
 export const takerRadius=6*metre;
 export const fragment=[0,-16*metre],fragmentRadius=3.5*metre;
 export const spreadTolerance=1.5*metre;
+// Refulgent Chain lasts 7s, followed by 14s of Refulgent Fate.
+// https://ffxiv.consolegameswiki.com/wiki/Futures_Rewritten_(Ultimate)
+// Approximate maximum from https://ffxiv.tuufless.com/static/fru/04_gaia_and_shiva/
+export const chainLimit=26;
+const chainGrace=7,chainDuration=14;
+// Split a slow frame at activation so moving back inside after 7s cannot
+// erase an overextension that was already present as the chains armed.
+export function untilChain(s,elapsed){
+ if(s.chainAt==null)return Infinity;
+ const wait=chainGrace-s.chainAt-elapsed;
+ return wait>1e-9?wait:Infinity;
+}
+export function chainPhase(s,elapsed){
+ if(s.chainAt==null)return null;
+ const age=s.chainAt+elapsed;
+ if(age<chainGrace-1e-9)return 'pending';
+ return age<chainGrace+chainDuration-1e-9?'active':null;
+}
+// Only the four visible edges count. The last player connects back to the first.
+export function chainLinks(l,poses){
+ return l.edges.map((a,i)=>{
+  const b=l.edges[(i+1)%l.edges.length];
+  return {a,b,length:dist(poses[a],poses[b])/metre};
+ });
+}
+export function chainFailure(l,poses){
+ const broken=chainLinks(l,poses).filter(edge=>edge.length>chainLimit+1e-9);
+ if(!broken.length)return null;
+ const detail=broken.map(({a,b,length})=>{
+  const measured=length.toFixed(1);
+  const distance=Number(measured)>chainLimit?measured+'m':'>'+chainLimit+'m';
+  return roles[a]+' ↔ '+roles[b]+' ('+distance+')';
+ }).join(' / ');
+ return {brokenChains:broken.map(({a,b})=>[a,b]),error:'鎖が切れました',
+  cause:detail+'。線でつながった相手とは'+chainLimit+'m以内を保ってください。'};
+}
 export function fanTargets(positions){
  return positions.map(([x,y],i)=>({i,r:x*x+y*y,angle:Math.atan2(y,x)}))
    .sort((a,b)=>a.r-b.r||a.i-b.i).slice(0,4);
@@ -272,6 +308,7 @@ export function build(mode,caseData,method){
    const other=l.fans[l.before.indexOf(i)];
    return sides+(other===i?'頭割りの調整なし。':'水が偏るので '+roles[other]+' と交代。')+'中央の'+compass(fan(i))+'側で扇を誘導。';
   };
+  const chainStart=list.length;
   add('chain','塔踏み・扇誘導',9,all(i=>line(i)?tower(i):fan(i)),lead,9.5,{initial:lineStart,fans:l.fans});
   // Stagger the four rows to the south and widen the flanks. All placements
   // clear the fragment and the other seven centres, including player tolerance.
@@ -294,6 +331,12 @@ export function build(mode,caseData,method){
     '東か西の外周で無敵を使い、2回受ける。残り7人は中央で待機。':
     roles[baitTank]+'が外周に誘導。'+(i===0?'中央で待機し、2回受けたら誘導側のマーカーへ。':'中央で待機し、そのまま次の頭割りを受ける。'),
     i=>i===baitTank?14:15,{aim,baitTank,far});
+  // Keep the tether clock aligned even on retries or a direct checkpoint jump.
+  let age=0;
+  for(const step of list.slice(chainStart)){
+    step.chainAt=age;
+    age+=step.sec;
+  }
   list.push(...unity(1,edge));
  }
  if(mode!=='song'){
