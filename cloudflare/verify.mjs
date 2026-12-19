@@ -1,10 +1,11 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
-import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=58';
+import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=59';
 import {Encounter} from './engine.mjs';
 import {canProtect,secondsLeft,wingTiming} from '../effects.js?v=58';
-import {guardCoversReturn,remaining,cooldown} from '../actions.js?v=58';
-import {towerAim,towerCue} from '../p5.js?v=47';
+import {guardCoversReturn,remaining,cooldown,roomAction} from '../actions.js?v=59';
+import {linkClock,displayTime} from '../net-sync.js?v=59';
+import {towerAim,towerCue} from '../p5.js?v=59';
 function practice(mode,options={}){
  const room=new Encounter({mode,opts:options});
  for(let i=0;i<8;i++)assert.ok(room.join(i,i));
@@ -123,7 +124,10 @@ for(const shape of ['0','1','2']){
  r.join('lead',4);
  cmd(r,'lead','jump',{idx:r.steps.findIndex(s=>s.id==='water')});
  cmd(r,'lead','start');
+ // This test skips directly to the last frame. Put the followers at
+ // their actual stack positions too, as in a full-speed run.
  r.elapsed=r.step.sec-.02;
+ r.followers=r.step.pos.map(p=>p.slice());
  r.humans.get(4).p=r.step.aim[4].slice();
  r.advance(.02);
  assert.equal(r.step.id,'dance');
@@ -402,3 +406,91 @@ for(const mode of ['crystal','all'])for(const rate of [.5,.75,1,1.25,1.5]){
  }
 }
 console.log('Return countdown, guard expiry boundary, first block and forced second push passed at all room speeds.');
+// Replay eight simultaneous clients. The probe uplink can differ from the
+// action uplink. Record the first frame showing 2 and a later reaction.
+const links=[[7,6,7],[75,75,75],[170,10,10],[18,18,18],[6,7,6],[10,14,10],[45,45,45],[110,10,10]];
+for(const rate of [.5,.75,1,1.25,1.5])for(const delay of [0,200])for(let rotation=0;rotation<8;rotation++){
+ const r=practice('crystal'),idx=r.steps.findIndex(s=>s.id==='return');
+ cmd(r,0,'speed',{rate});cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start');
+ const events=links.flatMap(([up,down,send],i)=>{
+   const clock=linkClock();clock.record(-3000,-3000+up,-3000+up+down);
+   const press=1000/rate-(up-down)/2+delay;
+   const packet={clock,role:(i+rotation)%8,press,arrival:press-8};
+   return [{view:true,t:packet.arrival-down,packet},{t:press+send,packet}];
+ });
+ let last=0;
+ for(const {view,t,packet:p} of events.sort((a,b)=>a.t-b.t)){
+   while(t-last>500){r.advance(.5);last+=500}
+   r.advance((t-last)/1000);last=t;
+   assert.equal(r.step.id,'return');
+   if(view){
+     const v=r.view(p.role,t,r.poses(),[]);
+     const d=displayTime({...v,anchor:p.arrival-p.clock.age(v.at,p.arrival)},r.steps,p.press);
+     assert.equal(secondsLeft(r.step.returnIn,d.elapsed),2);
+     p.action=roomAction('guard',r.step,d.idx,d.elapsed);
+     assert.equal(p.action.returnCue,idx);
+   }else{
+     assert.ok(cmd(r,p.role,'guard',p.action));
+     assert.ok(!cmd(r,p.role,'guard',p.action));
+     const {casts}=r.humans.get(p.role);
+     assert.equal(cooldown(casts,'guard',r.clock),120);
+     if(r.clock<casts.guard)assert.equal(remaining(casts,'guard',r.clock),0);
+   }
+ }
+ while(r.step.id==='return')r.advance(.1);
+ for(const a of r.humans.values())assert.deepEqual(a.flight.map(h=>h.blocked),[true,false]);
+}
+console.log('All eight seats at the first 2s frame and 200ms later passed under asymmetric latency.');
+// The eight-player stack moves with MT. A retry or checkpoint jump must
+// forget the last carrier, the moving NPCs and any reserved guard.
+for(const mode of ['song','crystal','all']){
+ const r=practice(mode);
+ for(const [idx,s] of r.steps.entries()){
+  if(!s.id.startsWith('afah')&&!s.soloMark)continue;
+  for(const split of [false,true]){
+   cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start');
+   for(const i of r.roster)r.humans.get(i).p=i===s.tank?[0,-22]:split&&i===6?[-55,20]:[55,20];
+   r.elapsed=s.sec-.01;r.advance(.02);
+   assert.equal(r.results[idx],split?'bad':'good');
+   if(split)assert.ok(r.misses.some(x=>x.failedRole===6&&x.error.includes('頭割り')));
+  }
+ }
+}
+{
+ const r=new Encounter({mode:'song'});
+ r.join('mt',0);
+ const idx=r.steps.findIndex(s=>s.id==='afah1');
+ cmd(r,'mt','jump',{idx,repeat:true});cmd(r,'mt','start');
+ cmd(r,'mt','move',{seq:1,dest:[58,20]});
+ let previous=r.poses();
+ for(let n=0;n<34;n++){
+  r.advance(.1);
+  const group=r.poses();
+  for(let j=1;j<8;j++)assert.ok(dist(group[j],previous[j])<=4+1e-7);
+  previous=group;
+ }
+ assert.ok(previous.every(p=>dist(p,[58,20])<=21));
+ r.advance(.2);assert.equal(r.results[idx],'good');
+ cmd(r,'mt','jump',{idx,repeat:true});assert.deepEqual(r.followers,[]);
+}
+{
+ const r=practice('all');
+ cmd(r,0,'jump',{idx:0,repeat:true});cmd(r,0,'start');
+ r.lead=0;
+ const spots=r.roster.map((_,i)=>[-44+i,43]);
+ for(const i of r.roster)r.humans.get(i).p=spots[i].slice();
+ r.elapsed=r.step.sec-.01;r.advance(.02);
+ assert.equal(r.step.id,'open');assert.deepEqual(r.step.drops,spots);
+ r.humans.get(3).p[0]=0;assert.deepEqual(r.view(0,0,r.poses(),[]).drops,spots);
+ const idx=r.steps.findIndex(s=>s.id==='return');
+ cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start');
+ r.advance(.83);
+ assert.ok(cmd(r,2,'guard',roomAction('guard',r.step,idx,1)));
+ const round=r.round;
+ cmd(r,0,'pause');r.advance(.7);
+ assert.equal(remaining(r.humans.get(2).casts,'guard',r.clock),0);
+ cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start');
+ assert.ok(!r.command(2,{type:'guard',round,returnCue:idx}));
+ assert.equal(r.humans.get(2).casts.guard,null);
+}
+console.log('Off-center stacks, party separation, NPC pursuit, live bait snapshots and guard resets passed.');

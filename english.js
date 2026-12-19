@@ -712,7 +712,43 @@ Cの左右に広がる|Spread to either side of C.
 欠片と味方から離れて受ける|Stay away from players and the fragment.
 {}を正面にして散開|Face {1} and spread.
 盤面の{}で他の人と距離を取る|Keep clear of others at {1}.
-その場で残り2秒から「{}」を使う|Hold position. Use {1} with 2s left.
+残り2秒から「{}」を使う|Use {1} when Return shows 2s.
+北の欠片を避けて足元に円を捨てる|Drop the circles away from the north fragment.
+味方と北の欠片を巻き込まないように散開|Spread clear of the party and the north fragment.
+鎖の距離にも注意|Watch your tether distances.
+味方から離れて4連撃を単独受け|Take all four hits alone, clear of the party.
+{}を中心に7人で頭割り|Seven players stack on {1}.
+単独受けの円を避ける|Keep clear of the solo tank's circle.
+MTを中心に8人頭割り|All eight stack on MT.
+MTと8人で頭割りしてください|Stack all eight on MT.
+7人で頭割りしてください|Keep all seven in the stack.
+味方より遠くで無敵を使い、2回受ける|Stay farthest from the boss and invuln both hits.
+{}の誘導を邪魔せず、円範囲を避ける|Let {1} bait both hits. Stay outside the circle.
+ウォタガ対象者を中心に4人ずつ頭割り|Stack four on each Water carrier.
+光った半面を避け、ウォタガ対象者を中心に4人ずつ頭割り|Avoid the glowing half and stack four on each Water carrier.
+ウォタガ対象者を中心に4人で頭割り|Four players stack on the Water carrier.
+ホーリー対象者と頭割り|Stack on the Unholy Darkness carrier.
+黄線の砂時計を避けて竜頭に備える|Avoid the yellow hourglasses and prepare to take a dragon head.
+黄線の砂時計を避ける|Dodge the yellow hourglasses.
+次のデバフ処理に備える|Prepare for your next debuff.
+無色の砂時計を避ける|Dodge the unlinked hourglasses.
+無色の砂時計を避けてから竜頭を取る|Dodge the unlinked hourglasses, then take your dragon head.
+竜頭に当たったら無色の砂時計を避ける|Take your dragon head and dodge the unlinked hourglasses.
+竜頭を避けて次の大波の向きを確認|Avoid the dragon head and check the next wave direction.
+青3人を飛ばしたらすぐに自分側の竜頭を取る|Launch the three blues, then take your dragon head immediately.
+味方を巻き込まずに一人で受ける|Take the hit alone without clipping the party.
+味方と北の欠片を避けてエラプを捨てる|Drop Eruption clear of the party and the north fragment.
+別の頭割りに重なっています|You are inside another stack.
+ウォタガを4人ずつで受けてください|Each Water must hit four players.
+誘導タンクを最遠にして円範囲を離してください|Keep the bait tank farthest away and clear the circle.
+単独受けの円が味方に重なっています|The solo tank's circle clips the party.
+赤風が味方に重なっています|Red Wind clips the party.
+エラプが味方に重なっています|Eruption clips the party.
+外周の帯を避けて次の攻撃に備えます|Dodge the outer lines and prepare for the next attack.
+次の攻撃に備えます|Prepare for the next attack.
+詠唱完了を待ちます|Wait for the cast to finish.
+範囲回避|Dodge
+誘導|Bait
 操作は {}|Shortcut — {1}.
 {}からの1発目だけを無効化|Block only the first push from {1}.
 2発目は{}から{}へ吹き飛ぶ|Push 2 sends you from {1} to {2}.

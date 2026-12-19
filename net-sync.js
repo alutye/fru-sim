@@ -18,6 +18,8 @@ export function linkClock(){
    }};
 }
 
+// The room never queues an action farther ahead than the clock shown to a guest.
+export const maxViewAdvance=rate=>.5*rate;
 export const viewPeriod=1000/30;
 export function publishAt(now,last,running){
  if(!last)return now;
@@ -34,7 +36,7 @@ export function displayTime(frame,steps,now,prior){
  let {idx,lead,elapsed,beat,stageBase=0}=frame;
  let step=steps[idx];
  if(frame.state!=='run')return {idx,lead,elapsed,beat,stageBase};
- const delta=Math.max(0,Math.min(500,now-frame.anchor))*frame.rate/1000;
+ const delta=Math.min(maxViewAdvance(frame.rate),Math.max(0,now-frame.anchor)*frame.rate/1000);
  elapsed+=Math.max(0,delta-lead);
  lead=Math.max(0,lead-delta);
  // Only cross scheduled, deterministic boundaries before host confirmation.

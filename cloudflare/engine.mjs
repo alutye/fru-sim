@@ -1,9 +1,9 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=58';
-import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
-import {createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=58';
+import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,afterBait,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=59';
+import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=59';
+import {followStacks,createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=59';
 import {approach,moveSpeed,createWalk,isWalkStep} from '../walk.js?v=55';
-import {freshCasts,remaining,cast,distanceBudget,skills} from '../actions.js?v=58';
+import {freshCasts,remaining,castInRoom,distanceBudget,skills} from '../actions.js?v=59';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
 import {acceptInput,chooseSeat,validPoint} from '../room.js?v=48';
 import {defaultJobs,changeSeatJob,validJobs} from '../jobs.js?v=35';
@@ -79,6 +79,7 @@ export class Encounter{
     marks:createMarkers(this.data.c,leader),misses:[],stack:null,facing:retry?this.facing:null,guideSince:0});
   if(s.id==='place'||s.returnIn)for(const i of this.marks.slots)this.marks.taken.add(i);
   if(s.lines&&!retry)faceParty(this.steps,s.round,null);
+  this.followers=[];
   this.start=roles.map((_,i)=>startPoint(s,i,this.steps[at-1]));
   this.humans=new Map();
   for(const a of this.players.values())this.initPlayer(a,retry);
@@ -147,7 +148,7 @@ export class Encounter{
   }
   if(!this.active)return false;
   if(m.type==='sprint'||m.type==='guard'){
-   if(!cast(a.casts,m.type,this.clock,a.flight?this.stageBase:null))return false;
+   if(!castInRoom(a.casts,m,s,this.idx,this.stageBase,this.clock,this.rate))return false;
    if(a.flight&&m.type==='guard'&&this.elapsed<wingTiming.hits[0])a.flight=wingPath(a.flight[0].from,this.data.c,this.elapsed+skills.guard.duration);
    return true;
   }
@@ -168,6 +169,7 @@ export class Encounter{
   const s=this.step,t=this.elapsed,q=t/s.sec;
   return this.start.map((p,i)=>{
    const a=this.humans.get(i);if(a)return a.p;
+   if(this.followers[i])return this.followers[i];
    if(this.walk)return this.walk.poses[i];
    if(i===s.earlyWind)return windRunPose(s,p,t);
    if(s.id==='chain')return chainPose(p,s.pos[i],t);
@@ -239,6 +241,7 @@ export class Encounter{
     }
    }
    if(preparing)continue;
+   if(s.shares)followStacks(s,this.start,this.followers,i=>this.humans.get(i)?.p,this.elapsed,dt);
    if(s.earlyWind!=null&&!this.humans.has(s.earlyWind))this.marks.botWind(s,this.start,previousTime,this.elapsed);
    if(chainPhase(s,this.elapsed)==='active'&&!this.misses.some(e=>e.brokenChains)){
     const positions=this.poses(),broken=chainFailure(this.data.l,positions);
@@ -266,7 +269,9 @@ export class Encounter{
   if(this.idx===this.steps.length-1){this.state='done';return}
   this.stageBase+=s.sec;
   this.idx++;
+  this.followers=[];
   let next=this.step;
+  if(s.id==='bait')next=this.steps[this.idx]=afterBait(next,group);
   if(next.soloMark){
    next=akhMorn(next.tank+1,group[s.id==='dance'?s.baitTank:1]);
    this.steps[this.idx]=next;
@@ -283,7 +288,7 @@ export class Encounter{
   for(const a of this.players.values()){
    if(s.id==='place')a.back=a.p.slice();
    if(!(s.strips&&next.strips)&&!(s.kind==='tower'&&next.kind==='tower')&&!(s.wave&&next.wave))a.dest=null;
-   if(next.initial)a.p=next.initial[a.role].slice();
+   if(next.initial&&s.id!=='open')a.p=next.initial[a.role].slice();
    if(next.knock?.includes(a.role))a.p=this.start[a.role].slice();
    if(next.back){
     a.p=(a.back||next.back[a.role]).slice();
@@ -295,7 +300,7 @@ export class Encounter{
  view(id,at,poses,links,reported=0){
   const a=this.players.get(id);
   return {type:'view',at,links,round:this.round,mode:this.mode,fullAttempt:this.fullAttempt,jobs:this.jobs,
-   idx:this.idx,lbUsed:this.lbUsed,facing:this.facing,soloMark:this.step.soloMark,elapsed:this.elapsed,beat:this.beat,
+   idx:this.idx,lbUsed:this.lbUsed,facing:this.facing,soloMark:this.step.soloMark,drops:this.step.drops,elapsed:this.elapsed,beat:this.beat,
    rate:this.rate,lead:this.lead,countdown:this.countdown,pullId:this.pullId,state:this.state,results:this.results,streak:this.streak,poses,stageBase:this.stageBase,
    roster:this.roster,taken:[...this.marks.taken],heads:this.step.intercept?[...this.marks.heads]:undefined,misses:this.misses.length>reported?this.misses.slice(reported):undefined,repeatPattern:this.repeatPattern,
    downs:[...this.players.values()].filter(p=>p.damage).map(p=>p.role),

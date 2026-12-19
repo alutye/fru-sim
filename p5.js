@@ -136,7 +136,7 @@ export function buildBlades({cardinal,first,source=0},method){
    const pos=aim?layoutParty(aim,stack):null;
    const previous=steps.at(-1)?.strips||[];
    const info={kind:stack?'stack':tail?'tail':'blade',base:ref,nominal:angle,angle,lines,at,strips,previous,tick,first,source,cardinal,aim,bases,radius:stack?11:5.9};
-   const guide=tail?()=>(strips.length?'外周に帯が残っています。中央寄りで次の攻撃に備えます。':'帯は通過しました。中央で次の攻撃に備えます。'):
+   const guide=tail?()=>(strips.length?'外周の帯を避けて次の攻撃に備えます。':'帯は通過しました。次の攻撃に備えます。'):
      i=>'今、ボスを見て'+(i%2?'右のST':'左のMT')+'組で4人頭割り。残る帯にも注意。';
    const badge=i=>tail?(strips.length?'外周注意':'待機'):stack?(i%2?'右・ST組':'左・MT組'):mark[cardinal]+'基準・'+direction;
    steps.push({...info,sec:tick?2:at,pos,guide,badge});
@@ -340,8 +340,8 @@ export function buildFinal(patterns,method){
  }
  function addLB(label,sec,ids,job,min,max){
    const pos=group(i=>[side(i)*(10+12*(rank[i]%2)),24+14*Math.floor(rank[i]/2)]);
-   add(label,sec,pos,(i,key='F')=>ids.includes(i)?job+'LB3をゲージの点灯中に発動。'+key+' または画面下のボタン。':job+'LB3を確認。集まって次の攻撃に備えます。',
-     i=>ids.includes(i)?job+'LB3':'集合',{kind:'lb',lb:{ids,job,min,max}});
+   add(label,sec,pos,(i,key='F')=>ids.includes(i)?job+'LB3をゲージの点灯中に発動。'+key+' または画面下のボタン。':job+'LB3を確認。次の攻撃に備えます。',
+     i=>ids.includes(i)?job+'LB3':'待機',{kind:'lb',lb:{ids,job,min,max}});
  }
  addLB('パラダイスロスト',9,[4,5],'近接',.44,.82);
  return list;

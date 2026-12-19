@@ -1,5 +1,25 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach,windRunPose} from './drill.js?v=58';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach,windRunPose} from './drill.js?v=59';
 import {blocksFirstWing} from './effects.js?v=58';
+
+import {approach,moveSpeed} from './walk.js?v=55';
+
+// Only NPCs assigned to a player-held stack follow it. Carry their actual
+// positions into the next checkpoint and never teleport on a late movement.
+export function followStacks(s,start,followers,human,elapsed,dt){
+ if(!s.shares||s.knock&&elapsed<.42)return;
+ for(const {target,ids} of s.shares){
+   const center=human(target);
+   if(!center)continue;
+   for(const j of ids){
+     if(human(j))continue;
+     const offset=s.pos[j].map((x,k)=>x-s.pos[target][k]);
+     const goal=center.map((x,k)=>x+offset[k]*.65);
+     const limit=Math.min(1,98/(Math.hypot(...goal)||1));
+     const time=followers[j]?dt:Math.min(dt,Math.max(0,elapsed-(s.knock?.includes(j)?.42:0)));
+     followers[j]=approach(followers[j]??start[j],goal.map(x=>x*limit),moveSpeed*time);
+   }
+ }
+}
 
 // Closest distance in relative motion. Both player and nose move between
 // samples, so neither endpoint alone is enough to detect a crossing.

@@ -1,11 +1,11 @@
-import {localized} from './english.js?v=57';
+import {localized} from './english.js?v=59';
 import {hallowed} from './hallowed.js?v=33';
 import {turn} from './camera.js?v=43';
-import {fixedWindow,guideYaw,towerAim} from './p5.js?v=47';
+import {fixedWindow,guideYaw,towerAim} from './p5.js?v=59';
 import {finalFloor,finalHazards,exaHeading,incoming} from './p5-draw.js?v=47';
-import {marking,orbVisible,wingIndex} from './practice.js?v=57';
-import {chainLinks,chainPhase,roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,holyRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
-        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand,danceTarget} from './drill.js?v=57';
+import {marking,orbVisible,wingIndex} from './practice.js?v=59';
+import {chainLinks,chainPhase,roles,orbs,orbRadius,wingTiming,towerRadius,waterRadius,shareRadius,aeroRadius,dist,mix,arenaRadius,waymarks,waymarkOrder,dragonAt,dragonRadius,maelstromRadius,
+        coneHalfAngle,fanTargets,takerRadius,takerError,fragment,fragmentRadius,aeroLanding,waveBand} from './drill.js?v=59';
 import {jobArt} from './pins.js?v=22';
 const sprites=new Map();
 let partyJobs=[];
@@ -347,7 +347,7 @@ function drawFans(s,poses,q,show){
  g.restore()
 }
 function drawTaker(s,poses,q,realMode){
- const live=q>.58,points=live?poses:s.pos,target=s.taker;
+ const live=q>.58,points=poses,target=s.taker;
  g.save();circle([0,0],arenaRadius);g.clip();
  if(!realMode){
    g.setLineDash([1.5,1.6]);
@@ -367,7 +367,7 @@ function drawTaker(s,poses,q,realMode){
 function drawAero(s,me,q,poses,show,realMode){
  g.save();
  circle([0,0],arenaRadius);g.clip();
- for(const i of s.winds)ring(realMode||q>.72?poses[i]:s.aim[i],aeroRadius,'#59ccff');
+ for(const i of s.winds)ring(poses[i],aeroRadius,'#59ccff');
  if(realMode){g.restore();return}
  // Show the planned line on approach, then project each actual pair.
  const at=i=>q>.72||dist(poses[i],s.aim[i])<=aeroRadius?poses[i]:s.aim[i];
@@ -418,12 +418,12 @@ function chainBreakMarks(poses,broken){
 }
 function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint,realMode,brokenChains}){
  const {l,c}=data,{u,x,n}=c;
- const id=s.id,zero=[0,0],past=steps[idx-1],a='#fc9865',blue='#59ccff',lit='#f7db8e';
+ const id=s.id,a='#fc9865',blue='#59ccff',lit='#f7db8e';
  if(id==='open'||id==='bait'&&!realMode){
-  const targets=(id==='bait'?s:past).aim;
+  const targets=id==='bait'?poses:s.drops;
   g.save();
   if(id==='open')g.globalAlpha=Math.max(0,1-q*2);
-  for(const target of targets.slice(0,2))ring(target,19,id==='open'?a:lit);
+  for(const [j,target] of targets.entries())if(!targets.some((p,k)=>k<j&&dist(p,target)<1))ring(target,19,id==='open'?a:lit);
   g.restore()
  }
  if(id==='chain'){
@@ -432,28 +432,27 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
  }
  if(id==='take'||id==='take2'){
    drawTaker(s,poses,q,realMode);
-   if(!realMode&&id==='take2')for(let pt of past.aim.slice(0,3))star(...pt,4,'#d4f8edb0');
  }
  if(id==='water'){
    hallowed(g,s,data,q);
-   if(!realMode)for(let id of l.water)ring(s.aim[id],waterRadius,blue);
  }
- if(id==='dance'&&!realMode)ring(danceTarget(s,poses[s.baitTank]),18,a);
+ if(id==='dance'&&!realMode)ring(poses[s.baitTank],18,a);
  const phase=chainPhase(s,q*s.sec);
  if(phase)drawChains(phase,l,poses,show,brokenChains);
- if(!realMode&&(s.soloMark||id.startsWith('afah'))){
-   for(const pt of s.stackCenters??[zero]){
-    ring(pt,shareRadius,lit);circle(pt,shareRadius-(q*4%1)*15,null,lit+'a9',.5)
-   }
+ if(!realMode&&s.soloMark)ring(poses[s.tank],shareRadius,a);
+ for(const {target,radius} of s.shares??[]){
+   if(realMode&&id!=='holy')continue;
+   const pt=poses[target],color=radius===waterRadius?blue:lit;
+   ring(pt,radius,color);
+   circle(pt,radius-(q*4%1)*15,null,color+'a9',.5);
  }
  if(s.glasses){
   maelstrom(s,q,beat);
   clockTethers(s.glasses);
   if(id==='aero'){
    drawAero(s,me,q,poses,show,realMode);
-   if(q>.5)ring(s.eruption,18,a);
+   if(q>.5)ring(poses[s.eruptionRole],18,a);
   }
-  if(id==='holy')ring(s.holy,holyRadius,lit);
   dragonPaths(s,q,show,marks);
  }
  if(id==='head'||id==='cross1'){
@@ -481,7 +480,7 @@ function hazards({s,me,data,q,poses,idx,steps,time,show,beat=1,marks,returnPoint
    glow('#deefff',2.5);circle(pt,orbRadius,'#e5f5ffcb','#faffff',.72);unglow();
    if(show)text(j+1,pt,5.6,'#183451');
  });
- if(!realMode&&['place','take2','return'].includes(id)){
+ if(!realMode&&id==='place'){
    for(const v of [-1,1])line([-n*53*v,n*51],[0,n*17],'#a2e6e880',.65);
    line([0,n*17],[0,0],'#a2e6e880',.65);
    star(0,85*n,4.2,lit)
@@ -677,6 +676,28 @@ function updateSignals({s,q,camera,preparing,show}){
    '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate('+t.angle+'rad)"><path d="M2 10h12V5l9 7-9 7v-5H2z" fill="currentColor"/></svg></span>').join('');
  signals.hidden=false;
 }
+// Keep NPC paths and player guidance separate. An absent destination hides
+// both the route and its dot, even when the line-only toggle is off.
+export function guidePoint(s,i,beat,q,next,cleared=false){
+ if(s.kind==='tower'){
+   const need=s.active.ids.includes(i)||i===s.tank||i===s.line;
+   const pending=beat===1&&s.line!=null;
+   if(pending){
+     if(!s.n&&next?.active.ids.includes(i))return towerAim(s,next,beat,q*s.sec,i);
+     return null;
+   }
+   return need?towerAim(s,next,beat,q*s.sec,i):null;
+ }
+ if(s.p5)return ['blade','stack','strike'].includes(s.kind)?s.aim[i]:null;
+ if(s.pickup?.[i])return s.pickup[i];
+ if(s.id==='chain'||s.id==='place')return s.aim?.[i]??null;
+ if(s.intercept?.includes(i)){
+   if(cleared)return null;
+   return i===s.earlyWind?dragonAt(s,Math.max(.5,q),Math.sign(s.catchPoint[0])).point:s.aim[i];
+ }
+ if(s.id==='aero'&&(s.caster===i||s.riders.includes(i)))return s.aim[i];
+ return null;
+}
 export function render(v){
  // One gate for local play, demonstration and guests. Keep movement input
  // intact; hide only the click marker, both target layers and all forecasts.
@@ -703,17 +724,14 @@ export function render(v){
  if(s.p5)finalHazards(v,finalTools());else hazards(v);
  const {marks,damage,flight}=v;
  const cleared=s.intercept?.includes(me)&&marks?.heads?.has(me);
- const intercept=me===s.earlyWind&&!cleared?dragonAt(s,Math.max(.5,v.q),Math.sign(s.catchPoint[0])).point:null;
- const nextAim=cleared?v.steps?.[idx+1]?.aim?.[me]:null;
- const aim=intercept??nextAim??(s.kind==='tower'?towerAim(s,v.steps?.[idx+1],v.beat,v.q*s.sec,me):
-   s.id==='dance'&&me===s.baitTank?danceTarget(s,poses[me]):v.aim??s.aim?.[me]);
+ const aim=guidePoint(s,me,v.beat,v.q,v.steps?.[idx+1],cleared);
  if(flight&&!v.realMode)flightTrace(flight,poses[me],v.q*s.sec);
  if(damage)damagePin(damage.point);
  const pickup=s.pickup?.[me]&&marks&&!marks.taken.has(me)?s.pickup[me]:null;
  if((v.target??true)&&!flight&&(pickup||!s.wave||s.id==='place')&&aim){
    if(pickup){
      if(dist(poses[me],pickup)>10)destination(poses[me],pickup,time,false,orbRadius,true,show);
-   }else destination(poses[me],aim,time,nextAim?dist(poses[me],aim)<=10:inside,typeof s.radius==='function'?s.radius(me):s.radius,false,show);
+   }else destination(poses[me],aim,time,inside,typeof s.radius==='function'?s.radius(me):s.radius,false,show);
  }
  if(dest){circle(dest,3,null,'#fff',.4);circle(dest,1,'#fff')}
  if(['chain','take','water'].includes(s.id)){
