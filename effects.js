@@ -42,8 +42,15 @@ export function bindTimers(steps){
    }
  }
 }
-export const secondsLeft=(end,elapsed)=>Math.max(0,Math.ceil(end-elapsed-1e-8));
+// Approximate resolution times after Return. The first attack is E/W, then N/S.
+// https://naurffxiv.com/ultimate/fru/guide/p4
+export const wingTiming={hits:[4,8],travel:.6,end:9,immunity:6};
+// A countdown must never show that a cast is safe before the same
+// instant on the encounter clock. Use one tolerance at all precisions.
+const epsilon=1e-8;
+export const secondsLeft=(end,elapsed,scale=1)=>Math.max(0,Math.ceil((end-elapsed-epsilon)*scale)/scale);
+export const blocksFirstWing=guardUntil=>guardUntil+epsilon>=wingTiming.hits[0];
 export function canProtect(s,elapsed){
- const left=secondsLeft(s.returnIn,elapsed);
- return !!s.skill&&left>0&&left<=2;
+ const left=s.returnIn-elapsed;
+ return !!s.skill&&left>epsilon&&blocksFirstWing(wingTiming.immunity-left);
 }

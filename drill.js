@@ -1,14 +1,12 @@
 import {buildFinal,rollFinal,finalHits,finalError} from './p5.js?v=47';
 import {guardName,defaultJobs} from './jobs.js?v=35';
-import {bindTimers} from './effects.js?v=57';
+import {bindTimers,wingTiming} from './effects.js?v=58';
 // Coordinates are arena-relative, east and south positive.
 export const roles=['MT','ST','H1','H2','D1','D2','D3','D4'];
 // FRU: arena radius 20m. All eight waymarks lie on a 10m circle.
 // https://tuufless.github.io/xivjp/ultimates/fru/#markers
 export const arenaRadius=100;
-// Approximate resolution times after Return. The first attack is E/W, then N/S.
-// https://naurffxiv.com/ultimate/fru/guide/p4
-export const wingTiming={hits:[4,8],travel:.6,end:9,immunity:6};
+export {wingTiming};
 export function wingTarget(p,axis,source){
  const to=[...p];
  to[axis]-=source*arenaRadius;

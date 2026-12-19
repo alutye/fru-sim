@@ -1,12 +1,12 @@
 import {cloudEndpoint,cloudCode,openCloud} from './cloud-room.js?v=50';
 import {displayTime,publishAt} from './net-sync.js?v=48';
 import {boundPoint,createPrediction,motionMessage,moveActor,movementSpeed} from './prediction.js?v=48';
-import {installLanguage,isEnglish,localized} from './english.js?v=57';
+import {installLanguage,isEnglish,localized} from './english.js?v=58';
 import {createRecords} from './records.js?v=57';
 import {showReport} from './report.js?v=57';
-import {englishHelp} from './help-en.js?v=57';
+import {englishHelp} from './help-en.js?v=58';
 import {enemyCasts} from './enemy-casts.js?v=47';
-import {skills,freshCasts,remaining,cooldown,cast,distanceBudget} from './actions.js?v=40';
+import {skills,freshCasts,remaining,cooldown,cast,distanceBudget,guardCoversReturn} from './actions.js?v=58';
 import {loadBindings,keyCode,keyName,keyboardMap,vectors,padNames,shortPadName} from './bindings.js?v=45';
 import {editBindings} from './key-settings.js?v=45';
 import {padReader,nextPracticeTab} from './gamepad.js?v=45';
@@ -14,11 +14,11 @@ import {createCamera,mouseDefaults,sensitivitySteps} from './camera.js?v=43';
 import {wingCheck,wingPending,towerDeadline,towerCue,towerDestination,towerActor,lbOpen,bladeSpeed,bladeCast,bladeSample,faceParty,bladeMethods,setBladeGuide,guideYaw,fixedWindow} from './p5.js?v=47';
 import {installJobPins} from './pins.js?v=22';
 import {connectRoom,roomCode,validCode,chooseSeat,acceptInput} from './room.js?v=48';
-import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,resumeLanding,akhMorn,waymarks} from './drill.js?v=57';
-import {effects,names,secondsLeft,canProtect} from './effects.js?v=57';
+import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,roles,kinds,shapes,orbLabels,defaults,build,generate,assess,areaHits,wingTiming,startPoint,mix,ns,ew,resumeLanding,akhMorn,waymarks} from './drill.js?v=58';
+import {effects,names,secondsLeft,canProtect} from './effects.js?v=58';
 import {resize,render,setJobIcons} from './draw.js?v=57';
 import {defaultJobs,jobName,shortName,guardName,choices,allowedJob,validJobs,changeSeatJob} from './jobs.js?v=35';
-import {createMarkers,rememberMiss,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=57';
+import {createMarkers,rememberMiss,marking,resolve,wingPath,wingFrame,wingProgress} from './practice.js?v=58';
 import {isWalkStep,createWalk,approach,moveSpeed} from './walk.js?v=55';
 const $=s=>document.querySelector(s);
 const icons={
@@ -425,6 +425,27 @@ function showEnemyCasts(){
    fill.style.transform='scaleX('+current.progress+')';
  });
 }
+function showWingStatus(ready,now){
+ const msg=$('#wingStatus');
+ if(msg.hidden)return;
+ let text,warning;
+ if(flight){
+   const blocked=flight[0].blocked;
+   warning=beat===1||!blocked;
+   text=beat?'2発目　'+ns(data.c.n)+' → '+ns(-data.c.n)+'（無効化不可）':
+     !blocked?'1発目　'+ew(data.c.x)+' → '+ew(-data.c.x):
+     elapsed>=wingTiming.hits[0]?'1発目を無効化':'1発目を防げます';
+ }else if(cooldown(casts,'guard',now)){
+   warning=!guardCoversReturn(casts,stageBase,s);
+   text=warning?'1発目までに効果切れ':'1発目を防げます';
+ }else{
+   warning=!ready;
+   text=ready?protectName()+'を今発動':'リターン残り2秒で発動';
+ }
+ const label=localized(text);
+ if(msg.textContent!==label)msg.textContent=label;
+ if(msg.dataset.push!==String(warning))msg.dataset.push=warning;
+}
 function clockText(){
  syncBladeView();
  const now=skillTime();
@@ -444,14 +465,8 @@ function clockText(){
  const deadline=flight?wingTiming.hits[beat]:hitAt();
  const remain=Math.max(0,deadline-elapsed);
  const duration=flight?deadline-(beat?wingTiming.hits[0]+wingTiming.travel:0):deadline-(wingPending(s,beat)?s.impact:s.wave&&beat?s.sec*s.wave.split:0);
- if(flight){
-   const left=secondsLeft(remaining(casts,'guard',now),0),msg=$('#wingStatus');
-   const text=beat?'2発目　'+ns(data.c.n)+' → '+ns(-data.c.n)+'（無効化不可）':left?protectName()+'　残り '+left+' 秒':flight[0].blocked?'1発目を無効化':'1発目　'+ew(data.c.x)+' → '+ew(-data.c.x);
-   if(msg.textContent!==localized(text))msg.textContent=localized(text);
-   const pushing=beat===1||!flight[0].blocked;
-   if(msg.dataset.push!==String(pushing))msg.dataset.push=pushing;
- }
- const display=rate||flight?remain.toFixed(1):'∞';
+ showWingStatus(ready,now);
+ const display=rate||flight?(s.skill||flight?secondsLeft(deadline,elapsed,10):remain).toFixed(1):'∞';
  if($('#timer').textContent!==display)$('#timer').textContent=display;
  $('#sec').hidden=!rate&&!flight;
  $('#bar').style.transform='scaleX('+(!rate&&!flight?1:remain/duration)+')';
@@ -708,7 +723,7 @@ function update(){
  if(miss&&failure.retry==='wave2')action=['reset','白円回収から再挑戦'];
  if(awaitingParty&&playing)action=['pause','仲間が白円を回収中'];
  btn.innerHTML=icon(action[0])+action[1];
- $('#wingStatus').hidden=realMode||!flight||miss;
+ $('#wingStatus').hidden=realMode||(!flight&&!s.returnIn)||miss||done||!!lead;
  $('#shield').hidden=(!s.returnIn&&s.wave?.axis!==1)||done;
  $('#returnLabel').textContent=s.returnIn?'リターンまで':'リターン設置まで';
  const art=protectName()==='堅実魔'?'surecast':'arms-length';
@@ -1305,7 +1320,7 @@ $('#help').onclick=()=>{
  <p><strong>赤風</strong>　黄線の範囲が消えたら、南東は5時、南西は7時の外周へ。床のラグビーボール模様の先端に立ちます。青3人は赤風の少し内側で、対角のエラプに向けて並びます。緑の破線は赤風と青の位置から予測した経路です。青3人を飛ばす側は、飛ばした直後に自分側の竜頭を取って南へ戻ります。単独側はまず南で無色の砂時計を避け、爆発後に竜頭を取って南へ戻ります。</p>
  <p><strong>竜頭</strong>　北から左右に分かれて円周を進みます。赤氷はB・Dの外側、赤風は担当する側で小さい竜頭の鼻先に当たります。練習では担当の竜頭の鼻先から約2.5m以内に一度入れば赤爪が消え、次の位置へ移動できます。ガイドの水色の点線は竜頭の軌道、矢印は自分の移動先です。</p>
  <p><strong>大波</strong>　東西と南北それぞれ4列。オレンジの帯の矢印は波が進む方向を示します。波自体の判定は、着弾時にオレンジの帯の外にいれば成功です。東西の2列目では紫の砂時計も避けてください。南北の4列目はリターンの設置位置も判定します。手動では1列ごとに位置を判定します。</p>
- <p><strong>デバフの秒数</strong>　時間結晶のデバフ付与から33秒後、南北の大波4列目と同時に足元を記録します。設置後は青い円が戻り先です。4秒後にテイカー、さらに3秒後にリターンが発動します。残り2秒または1秒で ${key('guard')} キーか画面下のボタンを押します。手動では残り2秒で止まります。</p>
+ <p><strong>デバフの秒数</strong>　時間結晶のデバフ付与から33秒後、南北の大波4列目と同時に足元を記録します。設置後は青い円が戻り先です。4秒後にテイカー、さらに3秒後にリターンが発動します。「リターン設置まで」と「リターンまで」は別のカウントです。「リターンまで」が残り2秒または1秒になったら ${key('guard')} キーか画面下のボタンを押します。手動では残り2秒で止まります。</p>
  <p><strong>ホーリーウィング</strong>　リターンから約4秒後に東西から1発目、約8秒後に南北から2発目が来ます。光る両翼が出た側から反対側へ吹き飛びます。アムレン・堅実魔は6秒間有効で、1発目だけを防ぎます。2発目の着弾時には必ず効果が切れます。全員が南北の大波の進行方向へ、フィールドの半径分ほど吹き飛びます。場外に出るとミスを記録し、外周から次の処理を続けられます。</p>
  <p>手動でもウィング中は自動進行します。タイムラインから直接「ホーリーウィング」を選ぶと、1発目の対策を使用済みの状態から始まります。</p>
  <p><strong>Attack Me</strong>　時間結晶の開始時に、青牙の4人に攻撃1〜4が自動で付きます。頭上の番号を確認してください。自分の番号は「攻撃」欄にも出ます。同じ配置での再挑戦では番号が変わりません。</p>

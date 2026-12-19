@@ -1,4 +1,5 @@
-import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach,windRunPose} from './drill.js?v=57';
+import {arenaRadius,wingTarget,wingTiming,areaHits,assess,dist,mix,orbs,orbRadius,dragonAt,dragonReach,windRunPose} from './drill.js?v=58';
+import {blocksFirstWing} from './effects.js?v=58';
 
 // Closest distance in relative motion. Both player and nose move between
 // samples, so neither endpoint alone is enough to detect a crossing.
@@ -86,7 +87,7 @@ export function wingPath(start,{x,n},guardUntil=0){
  let from=[...start];
  for(const [j,axis] of [x,n].entries()){
    // Only the first push can be blocked, regardless of the activation time.
-   const blocked=j===0&&guardUntil>=wingTiming.hits[0];
+   const blocked=j===0&&blocksFirstWing(guardUntil);
    const to=blocked?[...from]:wingTarget(from,j,axis);
    const out=Math.hypot(...to)>=arenaRadius;
    const end=[...to];

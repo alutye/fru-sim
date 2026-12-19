@@ -1,9 +1,9 @@
 // One headless encounter per room. Clients can submit controls, never results.
-import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=57';
+import {windRunPose,chainPose,chainPhase,chainFailure,untilChain,build,defaults,generate,roles,akhMorn,mix,resumeLanding,startPoint,wingTiming} from '../drill.js?v=58';
 import {setBladeGuide,faceParty,bladeCast,bladeSample,bladeSpeed,bladeMethods,lbOpen,towerActor,towerDeadline,wingCheck} from '../p5.js?v=47';
-import {createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=57';
+import {createMarkers,rememberMiss,resolve,wingPath,wingFrame,wingProgress} from '../practice.js?v=58';
 import {approach,moveSpeed,createWalk,isWalkStep} from '../walk.js?v=55';
-import {freshCasts,remaining,cast,distanceBudget,skills} from '../actions.js?v=40';
+import {freshCasts,remaining,cast,distanceBudget,skills} from '../actions.js?v=58';
 import {moveActor,movementSpeed,boundPoint,motionMessage} from '../prediction.js?v=48';
 import {acceptInput,chooseSeat,validPoint} from '../room.js?v=48';
 import {defaultJobs,changeSeatJob,validJobs} from '../jobs.js?v=35';

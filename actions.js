@@ -1,5 +1,4 @@
-import {wingTiming} from './drill.js?v=40';
-import {secondsLeft} from './effects.js?v=14';
+import {wingTiming,secondsLeft,blocksFirstWing} from './effects.js?v=58';
 
 // Cast timestamps are in encounter seconds, including the lead-in. They do
 // not restart at a mechanic boundary, and freeze with the simulation.
@@ -14,6 +13,10 @@ export function remaining(casts,id,now){
  const end=at+skills[id].duration;
  const left=(id==='guard'?Math.min(end,casts.guardLimit??Infinity):end)-now;
  return left>1e-8?left:0;
+}
+// Evaluate an already-cast skill at the start of Wings, just as wingPath does.
+export function guardCoversReturn(casts,stageBase,step){
+ return blocksFirstWing(remaining(casts,'guard',stageBase+step.returnIn));
 }
 export function cooldown(casts,id,now){
  return casts[id]===null?0:secondsLeft(casts[id]+skills[id].recast,now);

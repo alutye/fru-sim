@@ -1,7 +1,9 @@
 // Node >=22, no Cloudflare credentials required.
 import assert from 'node:assert/strict';
-import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=57';
+import {chainPhase,dragonAt,dragonReach,assess,dist,aeroLanding} from '../drill.js?v=58';
 import {Encounter} from './engine.mjs';
+import {canProtect,secondsLeft,wingTiming} from '../effects.js?v=58';
+import {guardCoversReturn,remaining,cooldown} from '../actions.js?v=58';
 import {towerAim,towerCue} from '../p5.js?v=47';
 function practice(mode,options={}){
  const room=new Encounter({mode,opts:options});
@@ -361,3 +363,42 @@ for(const mode of ['song','crystal','all','p5']){
  cmd(r,0,'start');assert.ok(r.active);assert.deepEqual(r.misses,[]);assert.deepEqual(r.results,[]);
 }
 console.log('All four tabs finish after repeated mistakes, falls, missed LB and final-step failures.');
+
+// Countdown, skill preview and resolution must agree even on a frame
+// infinitesimally before the integer boundary. Test real room commands.
+for(const mode of ['crystal','all'])for(const rate of [.5,.75,1,1.25,1.5]){
+ const r=practice(mode);
+ const idx=r.steps.findIndex(s=>s.id==='return');
+ cmd(r,0,'speed',{rate});
+ cmd(r,0,'jump',{idx,repeat:true});cmd(r,0,'start');
+ const s=r.step,at=r.stageBase+s.returnIn;
+ const checks=[[3,false],[2.04,false],[2.0001,false],[2+1e-10,true],[2,true],[1.5,true],[1,true],[.05,true]];
+ for(const [role,[left,expected]] of checks.entries()){
+  r.elapsed=s.returnIn-left;
+  assert.equal(canProtect(s,r.elapsed),expected);
+  assert.equal(secondsLeft(s.returnIn,r.elapsed,10)<=2,expected);
+  assert.equal(secondsLeft(s.returnIn,r.elapsed)<=2,expected);
+  if(left===2.04)assert.equal(secondsLeft(s.returnIn,r.elapsed,10),2.1);
+  cmd(r,role,'guard');
+  const {casts}=r.humans.get(role);
+  assert.equal(cooldown(casts,'guard',r.clock),120);
+  assert.equal(guardCoversReturn(casts,r.stageBase,s),expected);
+  assert.ok(Math.abs(remaining(casts,'guard',r.clock)-6)<1e-8);
+ }
+ r.advance(.15);
+ assert.equal(r.step.id,'wings');
+ assert.equal(r.stageBase,at);
+ for(const [role,[,expected]] of checks.entries()){
+  const {flight,casts}=r.humans.get(role);
+  assert.equal(flight[0].blocked,expected);
+  if(expected)assert.equal(flight[1].blocked,false);
+  assert.equal(remaining(casts,'guard',at+wingTiming.hits[1]),0);
+ }
+ for(let n=0;n<24&&r.step.id==='wings';n++)r.advance(.85);
+ assert.equal(r.step.id,'akh2');
+ for(const [role,[,expected]] of checks.entries())if(expected){
+  const [x,y]=r.humans.get(role).back;
+  assert.deepEqual(r.poses()[role],[x,y-r.data.c.n*100]);
+ }
+}
+console.log('Return countdown, guard expiry boundary, first block and forced second push passed at all room speeds.');

@@ -506,6 +506,10 @@ HP・MPは表示例です|Sample HP and MP
 {}を発動 [{}]|Use {1} [{2}]
 ゲージの点灯中に発動してください|Use LB while the gauge is lit.
 {}　残り {} 秒|{1} · {2}s left
+1発目を防げます|First push covered
+1発目までに効果切れ|Expires before hit 1
+{}を今発動|Use {1} now
+リターン残り2秒で発動|Use at 2s on Return
 1発目を無効化|First push blocked
 1発目　{} → {}|Push 1 · {1} → {2}
 2発目　{} → {}（無効化不可）|Push 2 · {1} → {2} (forced)
